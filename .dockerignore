@@ -1,0 +1,10 @@
+.venv
+__pycache__
+*.pyc
+.claude
+.git
+*.zip
+*.pptx
+docs
+tests
+scripts
