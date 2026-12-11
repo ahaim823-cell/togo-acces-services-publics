@@ -16,7 +16,7 @@ version: Version 2.0 · décembre 2026
 | **Public visé** | Citoyens, élus et administrations locales, ministères sectoriels, partenaires techniques et financiers, chercheurs |
 | **Échelle** | National, 6 régions, 39 préfectures, 116 unités communales, 597 cantons, 93 agences géolocalisées |
 | **Période couverte** | Recensements 2010 et 2022 · électricité 2018–2021 · état civil 2014–2019 · identité 2014–2022 · agences relevées en décembre 2024 |
-| **Technologie** | Python 3.14 · Streamlit · Plotly · pydeck (deck.gl) · pandas — 100 % open source, sans Power BI |
+| **Technologie** | Python 3.14 · Streamlit · Plotly · deck.gl (WebGL) · pandas — 100 % open source, sans Power BI |
 | **Contenu** | 8 vues, une carte 3D, des cartes interactives (choroplèthe à 4 indicateurs, carte des agences), un indice de besoin, un simulateur, une fiche pour chacune des 39 préfectures, 8 exports CSV |
 | **Qualité** | 9 tests automatisés (totaux, cartes, services, Lorenz, rendu des 8 vues) — tous réussis |
 
@@ -28,9 +28,9 @@ Le tableau ci-dessous relie chaque critère de qualité publié par le Togo Data
 
 | Critère du Datalab | Réponse du tableau de bord | Où le vérifier |
 |---|---|---|
-| **Maîtrise du sujet et des données** | 7 jeux de données ouverts croisés et reconstruits (hiérarchie 2022, correspondance 2010–2022). 28 KPIs définis avec leur formule. Les anomalies de 9 types sont signalées et traitées, jamais corrigées en silence. | Section 3 · vue « 08 · Méthode et qualité » |
+| **Maîtrise du sujet et des données** | 7 jeux de données ouverts croisés et reconstruits (hiérarchie 2022, correspondance 2010–2022). 28 KPIs définis avec leur formule. Les anomalies de 9 types sont signalées et traitées, jamais corrigées en silence. | Section 3 · vue « Méthode et qualité » |
 | **Documentation obligatoire** | Le présent document : thématique (section 1), KPIs retenus (section 3), choix techniques (section 5), plus `README.md` pour l'installation. | Dossier `docs/` |
-| **Technologies autorisées** | Python uniquement (Streamlit, Plotly, pydeck, pandas, NumPy). Aucune dépendance propriétaire, pas de Power BI. | `requirements.txt` |
+| **Technologies autorisées** | Python (Streamlit, Plotly, pandas, NumPy) et deck.gl, bibliothèque WebGL open source (licence MIT) chargée par le navigateur. Aucune dépendance propriétaire, pas de Power BI. | `requirements.txt` |
 | **Expérience utilisateur** | Filtres globaux, parcours guidé de 2 minutes, carte 3D pivotable, fiches territoire, simulateur, info-bulles, 8 exports CSV. Chaque vue commence par 4 ou 5 chiffres clés et finit par un message à retenir (« Le signal »). | Toutes les vues |
 | **Cohérence visuelle** | Charte thématique stricte : **bleu = eau (TdE)**, **ambre = électricité (CEET)**, **violet = état civil et identité**, bleu marine = population. Dégradés cartographiques de la même famille. Fond clair et lisible. | Section 6 · vue 08, « Charte graphique » |
 
@@ -222,14 +222,18 @@ Chaque recommandation du tableau de bord porte un indicateur de suivi annuel. On
 
 | Vue | Rôle | Contenu principal |
 |---|---|---|
-| **01 · Synthèse** | Le constat en 30 secondes | 10 chiffres clés, matrice électricité × agences en 4 zones d'action, répartition par région, **carte 3D du Togo** |
-| **02 · Profil des territoires** | Qui vit où | Treemap des préfectures, distribution des communes et cantons, classements, filtre commune et canton |
-| **03 · Évolution 2010–2022** | La dynamique | Croissance par unité comparable, unités atypiques, projection jusqu'en 2040 selon deux scénarios |
-| **04 · Accès aux services** | Électricité et agences | Classements, trajectoires 2018–2021, année d'atteinte de 95 %, carte des agences, Lorenz et Gini, carte choroplèthe à 4 indicateurs |
-| **05 · État civil et identité** | Les droits fondamentaux | Séries avec valeurs aberrantes marquées, production de documents, ventilation modélisée et clairement signalée |
-| **06 · Priorités et simulateur** | Où agir | Indice de besoin réglable, test de robustesse, simulateur d'agences, 5 recommandations avec leur indicateur de suivi |
-| **07 · Fiche territoire** | Ma préfecture | Profil radar en percentiles, trajectoire électrique comparée à la région et au pays, communes, agences, rang de besoin |
-| **08 · Méthode et qualité** | La confiance | Méthode, alertes qualité, charte graphique, sources et licences |
+| **Accueil** | Entrer dans l'outil | Bandeau d'accueil, chiffres clés, fonctionnalités, services couverts, « Comment démarrer ? », à propos, aide |
+| **Vue 3D du territoire** | Le constat en 30 secondes | Indicateurs clés, Top 10 du besoin, **carte 3D du Togo**, matrice électricité × agences en 4 zones d'action, répartition par région |
+| **Profil des territoires** | Qui vit où | Treemap des préfectures, distribution des communes et cantons, classements, filtre commune et canton, carte de la population |
+| **Évolution 2010–2022** | La dynamique | Croissance par unité comparable, unités atypiques, projection jusqu'en 2040 selon deux scénarios, carte de la croissance |
+| **Accès à l'électricité** | Électricité | Classements, trajectoires 2018–2021, année d'atteinte de 95 %, Lorenz et Gini, carte satellite des taux |
+| **Agences CEET / TdE** | Guichets eau et électricité | Densité pour 100 000 habitants, préfectures sans agence, Lorenz et Gini, carte des agences sur fond satellite |
+| **État civil et identité** | Les droits fondamentaux | Séries avec valeurs aberrantes marquées, production de documents, ventilation modélisée et clairement signalée |
+| **Priorités et simulateur** | Où agir | Indice de besoin réglable, test de robustesse, simulateur d'agences, 5 recommandations avec leur indicateur de suivi |
+| **Fiche territoire** | Ma préfecture | Profil radar en percentiles, trajectoire électrique comparée à la région et au pays, communes, agences, rang de besoin |
+| **Méthode et qualité** | La confiance | Méthode, alertes qualité, charte graphique, sources et licences |
+
+Chaque vue d'analyse suit le gabarit du portail analyse.geoportail.gouv.tg : bandeau titre avec bouton « Détails » (contexte, méthodologie, sources), colonne de KPI pastel et tableau Top 10, graphiques en onglets, carte à droite avec choix du fond (satellite ou plan) et du niveau (préfecture ou région).
 
 ## 4.2 Interactivité
 
@@ -251,7 +255,7 @@ Chaque recommandation du tableau de bord porte un indicateur de suivi annuel. On
 | Langage | **Python 3.14** | Autorisé par le Datalab ; écosystème de référence en science des données |
 | Application web | **Streamlit 1.66** | Application interactive en pur Python, déployable sur serveur, conteneur ou cloud, intégrable dans un portail en iframe (`?embed=true`) |
 | Graphiques et cartes 2D | **Plotly 7.1** | Graphiques interactifs, cartes MapLibre sans clé d'API (fond Carto/OpenStreetMap) |
-| Carte 3D | **pydeck 0.9 (deck.gl, WebGL)** | Extrusion des préfectures et colonnes d'agences, accélération matérielle, sans clé d'API |
+| Carte 3D | **deck.gl 9 (WebGL), composant maison `assets/deck3d.html`** | Vol de caméra d'introduction, préfectures extrudées qui s'élèvent, animation continue 2018 → 2021, agences en colonnes pulsantes, fonds satellite / sombre / clair, indicateurs recalculés en direct ; sans clé d'API (connexion internet requise) |
 | Données | **pandas 3.1, NumPy 2.5** | Traitements vectorisés, Gini et Lorenz pondérés, test de robustesse par simulation |
 | Géographie | GeoJSON OCHA/HDX COD-AB | Standard humanitaire ouvert, sous licence CC BY-IGO |
 | Tests | `unittest` et `streamlit.testing` | Non-régression des données et du rendu des vues |

@@ -1,11 +1,14 @@
 [theme]
 base = "light"
-primaryColor = "#007F9B"
-backgroundColor = "#F8FBFD"
-secondaryBackgroundColor = "#EEF4F7"
-textColor = "#10243D"
+primaryColor = "#005566"
+backgroundColor = "#F4F6F9"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1A202C"
 font = "sans serif"
 [server]
 headless = true
 [browser]
 gatherUsageStats = false
+[runner]
+# la « magie » Streamlit réécrit tout le script à chaque exécution ; l’application ne s’en sert pas
+magicEnabled = false

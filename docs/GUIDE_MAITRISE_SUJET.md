@@ -325,13 +325,13 @@ C'est une façon de tirer au hasard trois poids positifs dont la somme fait 1, t
 
 | Temps | Vue | Action | Message |
 |---|---|---|---|
-| 0:00 | 01 · Synthèse | Montrer les 10 chiffres clés, puis descendre jusqu'à la **carte 3D** et la faire pivoter | « Le pays en relief : la hauteur, c'est la population, la couleur, c'est l'électricité. » |
-| 1:00 | 01 · Synthèse | Passer la couleur sur « Indice de besoin » | « Les blocs rouges sont les territoires prioritaires. » |
-| 1:30 | 04 · Accès | Onglet « Agences », puis « Mesurer les inégalités » | « Gini de 0,33 : un accès concentré. » |
-| 2:30 | 06 · Priorités | Bouger un curseur de poids, puis montrer la robustesse | « Le top 4 ne bouge pas, quels que soient les poids. » |
-| 3:15 | 06 · Simulateur | Régler l'objectif sur 1,5 | « 57 agences de plus, et voici où. » |
-| 3:45 | 07 · Fiche | Choisir Kpendjal-Ouest | « Ce qu'un élu ou un citoyen verra de son territoire. » |
-| 4:30 | 08 · Méthode | Montrer les alertes qualité et la charte | « Tout est traçable et documenté. » |
+| 0:00 | Vue 3D du territoire | Montrer les chiffres clés, puis faire pivoter la **carte 3D** | « Le pays en relief : la hauteur, c'est la population, la couleur, c'est l'électricité. » |
+| 1:00 | Vue 3D du territoire | Passer la couleur sur « Indice de besoin » | « Les blocs rouges sont les territoires prioritaires. » |
+| 1:30 | Agences CEET / TdE | Onglet « Inégalités » | « Gini de 0,33 : un accès concentré. » |
+| 2:30 | Priorités et simulateur | Bouger un curseur de poids, puis montrer la robustesse | « Le top 4 ne bouge pas, quels que soient les poids. » |
+| 3:15 | Priorités et simulateur | Onglet « Simulateur », régler l'objectif sur 1,5 | « 57 agences de plus, et voici où. » |
+| 3:45 | Fiche territoire | Choisir Kpendjal-Ouest | « Ce qu'un élu ou un citoyen verra de son territoire. » |
+| 4:30 | Méthode et qualité | Montrer les alertes qualité et la charte | « Tout est traçable et documenté. » |
 
 **Conseil :** ouvre l'application **avant** de passer, pour que le premier chargement soit déjà fait.
 

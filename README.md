@@ -23,7 +23,7 @@ Le lanceur crée `.venv` si nécessaire, installe les dépendances seulement à 
 double-cliquer sur `lancer_dashboard.bat` ; sous macOS/Linux, exécuter `./lancer_dashboard.sh`.
 
 ## Contenu
-- `app.py`, `lib.py` : application (8 vues, carte 3D pydeck, filtres globaux, parcours guidé, fiche territoire, exports CSV, charte graphique thématique : bleu = eau, ambre = électricité, violet = état civil)
+- `app.py`, `lib.py` : application (10 vues au gabarit du géoportail, carte 3D animée deck.gl dans `assets/deck3d.html`, filtres globaux, parcours guidé, fiche territoire, exports CSV, charte graphique thématique : bleu = eau, ambre = électricité, violet = état civil)
 - `analysis/` : tables calculées (préfectures, communes, cantons, correspondance 2010-2022, agences, état civil, identité)
 - `scripts/` : reconstruction du découpage administratif et calculs (`python scripts/run_all.py` régénère `analysis/`)
 - `data/raw/` : fichiers sources ouverts, non modifiés
@@ -42,7 +42,7 @@ Les CSV d’état civil et de documents d’identité sont nationaux. Leur venti
 Les tests vérifient les totaux de population, la correspondance des 39 contours, les allocations indicatives, les données de services, les courbes de Lorenz et le rendu des huit vues.
 
 ## Points de méthode
-Voir la vue « 08 · Méthode et qualité » : hiérarchie 2022 reconstruite et contrôlée, correspondance 2010 → 2022 par unités comparables,
+Voir la vue « Méthode et qualité » : hiérarchie 2022 reconstruite et contrôlée, correspondance 2010 → 2022 par unités comparables,
 taux d'électricité plafonnés à 100 %, anomalies signalées plutôt que corrigées en silence.
 
 ## Livrables du challenge
