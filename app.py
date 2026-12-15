@@ -482,7 +482,7 @@ elif nav == PAGES[1]:
          'Cette vue résume en un écran où l’accès à l’électricité et aux guichets CEET / TdE manque, et pour combien de personnes.'),
         ('Lecture de la carte 3D', 'Chaque préfecture est un bloc. **Hauteur** : population, personnes sans électricité ou indice de besoin. '
          '**Couleur** : accès à l’électricité, indice de besoin ou densité d’agences. Les colonnes sont les agences (bleu : eau · TdE, ambre : électricité · CEET).'),
-        ('Méthodologie', 'Personnes sans électricité = population 2022 × (1 − taux de l’année choisie). Indice de besoin : trois piliers normalisés '
+        ('Méthodologie', 'Personnes sans électricité = population 2022 × (1 − taux de l’année choisie). Indice de besoin : trois piliers notés '
          'de 0 à 100 (électricité 40 %, densité d’agences 30 %, couverture communale 30 %), réglables dans « Priorités et simulateur ».'),
         ('Sources', SOURCES_MD)])
     title_box('Le Togo en relief : population, électricité et besoin', 'Synthèse · ' + SUB, show, key='det1')
@@ -963,8 +963,12 @@ elif nav == PAGES[6]:
 elif nav == PAGES[7]:
     show = details('Détails · Priorités et simulateur', [
         ('Contexte et objectifs', 'Orienter l’implantation de nouveaux guichets et l’électrification vers les territoires où le manque est le plus fort.'),
-        ('Indice de besoin', 'Trois piliers normalisés de 0 à 100 (min-max) : accès à l’électricité, densité d’agences plafonnée au 95e centile, couverture des communes. '
-         'Indice d’accès = moyenne pondérée ; besoin = 100 − accès. Les poids sont réglables : le choix des priorités appartient aux décideurs.'),
+        ('Indice de besoin', 'Trois piliers notés de 0 à 100 : l’accès à l’électricité et la densité d’agences (plafonnée au 95e centile) sont ramenés sur 0–100 '
+         '(min-max : la préfecture la plus basse du périmètre vaut 0, la plus haute 100) ; la couverture des communes est déjà un pourcentage et reste telle quelle '
+         '(part des communes ayant au moins une agence). Indice d’accès = moyenne pondérée ; besoin = 100 − accès. Seule la proportion entre les poids compte '
+         '(100/100/30 équivaut à 43/43/13 %). Les poids sont réglables : le choix des priorités appartient aux décideurs.'),
+        ('Périmètre', 'L’indice est relatif aux préfectures sélectionnées : en filtrant une région, ses préfectures sont comparées entre elles '
+         '(la moins électrifiée de la région vaut 0), pas au pays entier. Pour un classement national, gardez « Toutes les régions ».'),
         ('Robustesse', '5 000 pondérations tirées au hasard (loi de Dirichlet, graine 42) : part des tirages où chaque préfecture est 1re ou dans le top 5. '
          'Kpendjal-Ouest et Akébou sont dans le top 5 dans 100 % des cas.'),
         ('Simulateur', 'Agences nécessaires = ⌈objectif × population / 100 000⌉ ; à créer = nécessaires − existantes. Ordre de grandeur : distance et coût non pris en compte.'),
@@ -976,6 +980,9 @@ elif nav == PAGES[7]:
         we = a.slider('Poids électricité', 0, 100, 40, key='w_e'); wa = b.slider('Poids densité d’agences', 0, 100, 30, key='w_a')
         wc = c2.slider('Poids couverture des communes', 0, 100, 30, key='w_c'); tgt = d2.slider('Objectif : agences / 100 000 hab.', 0.5, 5.0, 1.5, 0.1, key='tgt')
     d = need_frame(Pf, we, wa, wc)
+    if len(Pf) < 39:
+        warn(f'Classement relatif aux {len(Pf)} préfectures sélectionnées : les notes électricité et agences sont recalculées sur ce périmètre. '
+             'Pour un classement national, choisissez « Toutes les régions ».')
     sim = Pf.copy(); sim['necessaire'] = np.ceil(tgt * sim.pop2022 / 1e5); sim['a_creer'] = (sim.necessaire - sim.ag_total).clip(lower=0).astype(int)
     k, c, m = grid()
     with k:
@@ -1141,7 +1148,7 @@ else:
 
 **État civil et identité.** Séries nationales. Le repère territorial est une allocation au prorata de la population 2022, sans information locale.
 
-**Indice de besoin.** Trois piliers de 0 à 100 (électricité, densité d’agences plafonnée au 95e centile, couverture des communes), poids réglables, robustesse testée sur 5 000 pondérations aléatoires (graine fixe).""")
+**Indice de besoin.** Trois piliers de 0 à 100 : électricité et densité d’agences (plafonnée au 95e centile) ramenées sur 0–100 par min-max sur le périmètre sélectionné, couverture des communes en pourcentage brut ; poids réglables, robustesse testée sur 5 000 pondérations aléatoires (graine fixe).""")
     with b:
         with st.container(key='card_q2'):
             ctitle('Charte graphique thématique')

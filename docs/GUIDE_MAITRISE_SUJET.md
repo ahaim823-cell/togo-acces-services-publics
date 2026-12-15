@@ -225,6 +225,8 @@ Pour additionner des indicateurs d'unités différentes (des % et des agences pa
 
 score = (valeur − minimum) / (maximum − minimum) × 100
 
+C'est le cas de l'électricité et de la densité d'agences. La couverture communale est déjà un pourcentage (0 à 100) : elle est utilisée telle quelle. Le minimum et le maximum sont pris sur les préfectures sélectionnées : en filtrant une région, le classement devient relatif à cette région.
+
 ## 5.4 Les unités comparables 2010 → 2022
 
 Certaines préfectures ont été découpées entre 2010 et 2022. On regroupe donc les territoires pour comparer des périmètres identiques :
