@@ -1,5 +1,6 @@
 import base64
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,7 @@ import streamlit as st
 
 from lib import (
     AN, BL, CY, GO, GR, RD, VI, CSS, THEME, THEME_SCALES, REGCOL, REGNAME, PASTEL, TEAL,
-    anim, basemap, cdesc, csv_btn, ctitle, footer, kpi, load, pfmt, rname, signal, style, title_box, warn,
+    anim, basemap, cdesc, csv_btn, ctitle, footer, is_dark, kpi, load, page_css, pfmt, rname, signal, splash, splash_done, style, title_box, warn,
     apply_agency_filters, allocate_national_total_by_population, weighted_gini, weighted_lorenz,
     calculate_need_index, need_score_components,
 )
@@ -20,14 +21,29 @@ ASSET_DIR = ROOT / 'assets'
 REPO_URL = 'https://github.com/ahaim823-cell/togo-acces-services-publics'
 
 st.set_page_config(page_title='Togo · Accès aux services publics', page_icon=str(ASSET_DIR / 'logo.png'),
-                   layout='wide', initial_sidebar_state='expanded')
-st.markdown(CSS, unsafe_allow_html=True)
+                   layout='wide', initial_sidebar_state='auto')   # menu replié d'office sur téléphone
+# thème clair / sombre : le sélecteur (bandeau du haut) garde toujours une valeur
+if st.session_state.get('theme') not in ('Clair', 'Sombre'):
+    st.session_state.theme = st.session_state.get('_theme_last', 'Clair')
+st.session_state._theme_last = st.session_state.theme
+st.markdown(page_css(is_dark()), unsafe_allow_html=True)
 
 D = load()
 P, A, C, K, R, U, E, I = D['P'], D['A'], D['C'], D['K'], D['R'], D['U'], D['E'], D['I']
 GEO = D['GEO']
 with open(AN / 'national.json', encoding='utf-8') as fh:
     NAT = json.load(fh)
+LOGO = base64.b64encode((ASSET_DIR / 'logo_lion.png').read_bytes()).decode()
+MIN_LOGO = base64.b64encode((ASSET_DIR / 'logo_ministere_embleme.png').read_bytes()).decode()
+MINISTERE = 'Ministère de l’Efficacité du service public et de la Transformation numérique'
+
+# écran d'ouverture : uniquement au premier chargement de la session
+FIRST_RUN = not st.session_state.get('_splash_seen')
+st.session_state._splash_seen = True
+with st.container(key='splashwrap'):
+    if FIRST_RUN:
+        _T0 = time.perf_counter()
+        st.markdown(splash(P, A, GEO, LOGO, NAT['elec']), unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ navigation (menu latéral du portail)
 PAGES = ['Accueil', 'Vue 3D du territoire', 'Profil des territoires', 'Évolution 2010–2022', 'Accès à l’électricité',
@@ -55,14 +71,35 @@ def reset():
     for k, v in DEFAULTS.items(): st.session_state[k] = v
 for k, v in (DEFAULTS | dict(tour=None, nav=PAGES[0])).items(): st.session_state.setdefault(k, v)
 
-LOGO = base64.b64encode((ASSET_DIR / 'logo_lion.png').read_bytes()).decode()
 with st.sidebar:
     st.markdown(f"""<div class='brand'><img src='data:image/png;base64,{LOGO}' alt='Togo AI Lab'/>
-      <div class='bt'><div class='org'>Togo <em>AI Lab</em></div><div class='app'>Accès aux services publics</div>
-      <div class='def'>Administration territoriale · Défi 2</div></div></div>""", unsafe_allow_html=True)
+      <div class='bt'>Accès aux<br>services publics<small>Togo AI Lab · Défi 2</small></div></div>""", unsafe_allow_html=True)
     nav = st.radio('Navigation', PAGES, key='nav', format_func=lambda p: f":material/{ICONS[PAGES.index(p)]}: {p}")
-    st.caption('Sources : recensements 2010 et 2022, électricité 2018–2021, agences CEET et TdE (déc. 2024), état civil, '
-               'documents d’identité. Données ouvertes du Togo.')
+    st.markdown("<div class='sbfoot'><b>Sources</b> · RGPH 2010 et 2022, électricité 2018–2021, agences CEET et TdE (déc. 2024), "
+                "état civil, documents d’identité.<br>© République Togolaise · données ouvertes</div>", unsafe_allow_html=True)
+
+# ------------------------------------------------------------------ bandeau institutionnel : ministère, titre, thème
+with st.container(key='govbar'):
+    g1, g2 = st.columns([8, 2.2], vertical_alignment='center')
+    g1.markdown(f"""<div class='gov'><img src='data:image/png;base64,{MIN_LOGO}' alt='Armoiries de la République Togolaise'/>
+      <div class='gm'><span class='rt'>République Togolaise</span><b>{MINISTERE}</b></div><span class='sep'></span>
+      <div class='gd'><span class='k'>Tableau de bord</span><b>Accès aux services publics</b><small>Administration territoriale · Data Challenge Togo AI Lab</small></div></div>""",
+                unsafe_allow_html=True)
+    g2.segmented_control('Thème', ['Clair', 'Sombre'], key='theme', label_visibility='collapsed', width='stretch',
+                         format_func=lambda t: (':material/light_mode: ' if t == 'Clair' else ':material/dark_mode: ') + t)
+
+# changement de page : retour en haut, et sur téléphone le menu se referme pour laisser voir la page choisie
+if st.session_state.get('_last_nav', nav) != nav:
+    st.session_state._navn = st.session_state.get('_navn', 0) + 1   # contenu unique : sinon le cadre est réutilisé sans relancer le script
+    with st.container(key='navfx'):
+        st.iframe(f"""<!-- {st.session_state._navn} --><script>
+          const P = window.parent, d = P.document;
+          for (const el of [d.querySelector('[data-testid=stMain]'), d.querySelector('[data-testid=stAppViewContainer]'), d.scrollingElement])
+            if (el) el.scrollTo({{top: 0, behavior: 'instant'}});
+          const sb = d.querySelector('[data-testid=stSidebar]');
+          if (P.innerWidth < 640 && sb && sb.getBoundingClientRect().right > 40) {{ const b = d.querySelector('[data-testid=stSidebarCollapseButton] button'); if (b) b.click(); }}
+        </script>""", height=1)
+st.session_state._last_nav = nav
 
 # ------------------------------------------------------------------ barre d'en-tête (sélecteur + panneau « Filtres »)
 with st.container(key='topbar'):
@@ -102,7 +139,7 @@ if Pf.empty: st.warning('Aucune préfecture ne correspond aux filtres.'); st.sto
 pop = Pf.pop2022.sum()
 sel = f"{len(Pf)} préfecture(s) sélectionnée(s)" if len(Pf) < 39 else 'Ensemble du pays'
 ctx.markdown(f"<div class='topctx'><b>{sel}</b> · opérateurs : {', '.join(ops) or 'aucun'} · électricité {elec_year} · "
-             f"période {yrs[0]}–{yrs[1]}</div>", unsafe_allow_html=True)
+             f"population 2010 et 2022 · état civil et identité {yrs[0]}–{yrs[1]}</div>", unsafe_allow_html=True)
 if st.session_state.tour is not None:
     t = st.session_state.tour
     st.markdown(f"<div class='tour'><b>Parcours guidé · étape {t + 1}/{len(TOUR)}</b> — {TOUR[t][1]}</div>", unsafe_allow_html=True)
@@ -120,6 +157,58 @@ SCALE_STOPS = {
     'Teal': ['#D3EEEA', '#7CC7BF', '#2A9289', '#0B5550'],
     'Purples': ['#E7E1F2', '#B3A4D8', '#7C64B8', '#43307F'],
 }
+
+
+# cartes : la molette fait défiler la page (zoom par les boutons + / −), sinon la carte « avale » le défilement
+MAPCFG = {'scrollZoom': False}
+@st.cache_resource(show_spinner=False)
+def _fig_store():
+    from collections import OrderedDict
+    return OrderedDict()
+
+
+def _dep_names(code, out):
+    """Noms globaux et variables libres lus par une fonction (et ses lambdas internes)."""
+    out.update(code.co_names); out.update(code.co_freevars)
+    for c in code.co_consts:
+        if hasattr(c, 'co_code'): _dep_names(c, out)
+    return out
+
+
+def _code_sig(code):
+    """Signature stable du code (les objets code internes ont une adresse qui change à chaque exécution)."""
+    return (code.co_code, tuple(_code_sig(c) if hasattr(c, 'co_code') else repr(c) for c in code.co_consts))
+
+
+def _fingerprint(v):
+    if isinstance(v, (pd.DataFrame, pd.Series)):
+        try: h = pd.util.hash_pandas_object(v, index=True).to_numpy().tobytes()
+        except TypeError: h = v.to_json().encode()
+        cols = tuple(map(str, v.columns)) if isinstance(v, pd.DataFrame) else (str(v.name),)
+        return ('df', cols, v.shape, hash(h))
+    if isinstance(v, np.ndarray): return ('np', v.shape, hash(v.tobytes()))
+    if isinstance(v, (str, int, float, bool, type(None), tuple, list, set, dict, range)):
+        r = repr(v)
+        return ('v', r if len(r) < 4000 else id(v))      # grosses constantes (contours, etc.) : identité
+    return ('o', type(v).__name__)                       # modules, fonctions : ne changent pas pendant l'exécution
+
+
+def cfig(build):
+    """Construit un graphique Plotly une seule fois par jeu de données et de réglages, puis le réutilise.
+    La clé est calculée automatiquement à partir de tout ce que lit `build` (données filtrées, année, poids…) :
+    un filtre qui change reconstruit le graphique, une simple revisite le reprend instantanément."""
+    code = build.__code__
+    env = dict(build.__globals__)
+    if build.__closure__: env |= dict(zip(code.co_freevars, (c.cell_contents for c in build.__closure__)))
+    deps = tuple((n, _fingerprint(env[n])) for n in sorted(_dep_names(code, set())) if n in env)
+    key = (code.co_filename, code.co_firstlineno, _code_sig(code), deps, is_dark())   # un graphique par thème (clair / sombre)
+    store = _fig_store()
+    if key in store:
+        store.move_to_end(key); return store[key]
+    fig = build()
+    store[key] = fig
+    while len(store) > 300: store.popitem(last=False)
+    return fig
 
 
 def details(title, sections):
@@ -160,19 +249,21 @@ def choro(data, col, label, scale, key, hover, kind='wmean', height=560, levels=
     hover_name = 'nom'
     if niveau == 'Région':
         d[col] = d.region.map(region_values(d, col, kind)); hover_name = 'reg'; hover = {'reg': False}
-    # quelques très grandes valeurs (Golfe, Agoè-Nyivé) écrasent l'échelle : on borne les couleurs au 90e centile
-    lo, hi, top = d[col].min(), d[col].quantile(.9), d[col].max()
-    rng = [lo, hi] if top - lo > 2.5 * (hi - lo) else None
-    fig = px.choropleth_map(d, geojson=GEO, locations='prefecture', featureidkey='properties.prefecture', color=col,
-                            hover_name=hover_name, hover_data=hover, color_continuous_scale=SCALE_STOPS[scale],
-                            range_color=rng, labels={col: label}, center={'lat': 8.62, 'lon': 0.98}, zoom=MAP_ZOOM)
-    fig.update_traces(marker_line_color='#FFFFFF', marker_line_width=.9, marker_opacity=.8 if fond == 'Satellite' else .9)
-    basemap(style(fig, height, False), fond)
-    fig.update_layout(margin=dict(l=0, r=0, t=0, b=0),
-                      coloraxis_colorbar=dict(orientation='h', exponentformat='none', separatethousands=True, y=.01, yanchor='bottom', x=.01, xanchor='left', len=.5, thickness=10, nticks=4,
-                                              title=dict(text=label, side='top', font=dict(size=11)),
-                                              bgcolor='rgba(255,255,255,.85)', tickfont=dict(size=10)))
-    st.plotly_chart(fig, width='stretch', key=key + '_map')
+    def _fig():
+        # quelques très grandes valeurs (Golfe, Agoè-Nyivé) écrasent l'échelle : on borne les couleurs au 90e centile
+        lo, hi, top = d[col].min(), d[col].quantile(.9), d[col].max()
+        rng = [lo, hi] if top - lo > 2.5 * (hi - lo) else None
+        fig = px.choropleth_map(d, geojson=GEO, locations='prefecture', featureidkey='properties.prefecture', color=col,
+                                hover_name=hover_name, hover_data=hover, color_continuous_scale=SCALE_STOPS[scale],
+                                range_color=rng, labels={col: label}, center={'lat': 8.62, 'lon': 0.98}, zoom=MAP_ZOOM)
+        fig.update_traces(marker_line_color='#FFFFFF', marker_line_width=.9, marker_opacity=.8 if fond == 'Satellite' else .9)
+        basemap(style(fig, height, False), fond)
+        fig.update_layout(margin=dict(l=0, r=0, t=0, b=0),
+                          coloraxis_colorbar=dict(orientation='h', exponentformat='none', separatethousands=True, y=.01, yanchor='bottom', x=.01, xanchor='left', len=.5, thickness=10, nticks=4,
+                                                  title=dict(text=label, side='top', font=dict(size=11)),
+                                                  bgcolor='rgba(15,26,44,.85)' if is_dark() else 'rgba(255,255,255,.85)', tickfont=dict(size=10)))
+        return fig
+    st.plotly_chart(cfig(_fig), width='stretch', key=key + '_map', config=MAPCFG)
 
 
 EC_COURT = {  # libellés courts des indicateurs d'état civil (les libellés officiels complets restent au survol et dans les exports)
@@ -253,59 +344,136 @@ SOURCES_MD = ("- Recensements général de la population 2010 et 2022 (INSEED)\n
 # ================================================================== 00 · ACCUEIL
 if nav == PAGES[0]:
     A_ret = A[A.statut.isin(['En service', 'Non renseigné'])]
+    e18, e21 = NAT['elec']['2018'], NAT['elec']['2021']
+    n_ag = int(P_ALL.ag_total.sum()); ag100 = n_ag / P.pop2022.sum() * 1e5
+    sans_ag = P_ALL[P_ALL.ag_total == 0].sort_values('pop2022', ascending=False)
+    low25 = int((P.elec_2021 < 25).sum())
+    known21 = P.dropna(subset=['elec_2021'])
+    ecart = known21.elec_2021.max() / known21.elec_2021.min()
+
+    # ---- 1. bandeau : une phrase, deux actions, la carte 3D
     with st.container(key='herobox'):
         hl, hr = st.columns([1.02, 1], vertical_alignment='center', gap='medium')
         with hl:
-            st.markdown(f"""<div class='htxt'><span class='eyebrow'><span class='dot'></span>Lauréat · Data Challenge Togo AI Lab</span>
+            st.markdown("""<div class='htxt'><span class='eyebrow'><span class='dot'></span>Lauréat · Data Challenge Togo AI Lab</span>
               <h1>Accès aux services publics, <em>en relief</em></h1>
-              <div class='lead'>Eau, électricité, état civil : où les 8,1 millions de Togolais sont-ils bien servis, où ne le sont-ils pas, et où agir en premier ?
-              39 préfectures, 7 jeux de données ouverts, une lecture en trois dimensions.</div>
-              <div class='mini'><div><b>{anim(pfmt(NAT['elec']['2018'], 1))} → {anim(pfmt(NAT['elec']['2021'], 1))} %</b><span>accès national à l’électricité, 2018 → 2021</span></div>
-              <div><b>{anim(str(int((P.elec_2021 < 25).sum())))}</b><span>préfectures sous 25 % d’accès</span></div>
-              <div><b>{anim(str(int((P_ALL.ag_total == 0).sum())))}</b><span>préfectures sans agence</span></div></div>
-              <div class='pills'><span class='pill'><i class='fas fa-cube'></i>&nbsp; Carte 3D animée</span><span class='pill'><i class='fas fa-chart-line'></i>&nbsp; Analyses territoriales</span>
-              <span class='pill'><i class='fas fa-bullseye'></i>&nbsp; Aide à la décision</span></div></div>""", unsafe_allow_html=True)
+              <div class='lead'>Eau, électricité, état civil : où les Togolais sont-ils bien servis, et où agir en premier ?</div></div>""", unsafe_allow_html=True)
             b1, b2, _ = st.columns([1.2, 1.2, .25])
             with b1.container(key='cta1'):
                 st.button('Explorer la carte 3D', on_click=go_page, args=(1,), width='stretch', icon=':material/view_in_ar:')
             with b2.container(key='cta2'):
                 st.button('Parcours guidé', on_click=start_tour, width='stretch', icon=':material/play_circle:')
         with hr:
-            deck3d(P, A_ret, height=440, mode='hero')
-    st.markdown("<div class='hsec'>Le tableau de bord en chiffres</div>", unsafe_allow_html=True)
-    c = st.columns(4)
-    for col, (ic, n, t) in zip(c, [('fa-people-group', pfmt(P.pop2022.sum() / 1e6, 1) + ' M', 'habitants (RGPH 2022)'),
-                                   ('fa-map-location-dot', '39', 'préfectures · 116 unités communales'),
-                                   ('fa-building-columns', str(int(P_ALL.ag_total.sum())), 'agences CEET et TdE retenues'),
-                                   ('fa-database', '7', 'jeux de données ouverts croisés')]):
-        col.markdown(f"<div class='stat'><i class='fas {ic}'></i><div class='n'>{anim(n)}</div><div class='t'>{t}</div></div>", unsafe_allow_html=True)
-    st.markdown("<div class='hsec'>Fonctionnalités principales</div>", unsafe_allow_html=True)
-    c = st.columns(3)
-    for col, (bg, ic, t, p) in zip(c, [('#E8F5EE', 'fa-cube', 'Carte 3D interactive', 'Le pays en relief : la hauteur montre la population ou le besoin, la couleur l’accès électrique. Faites pivoter, survolez, comparez.'),
-                                       ('#FFF1E6', 'fa-sliders', 'Indice de besoin réglable', 'Trois piliers (électricité, agences, couverture communale), des poids réglables et un test de robustesse sur 5 000 pondérations.'),
-                                       ('#F1F5F9', 'fa-location-dot', 'Fiche par territoire', 'Chaque préfecture avec ses communes, ses agences, son rang et sa position face à la moyenne nationale.')]):
-        col.markdown(f"<div class='feat' style='background:{bg}'><i class='fas {ic}'></i><b>{t}</b><p>{p}</p></div>", unsafe_allow_html=True)
-    st.markdown("<div class='hsec'>Services publics couverts</div>", unsafe_allow_html=True)
-    c = st.columns(4)
-    for col, (color, ic, t, p, page) in zip(c, [(CY, 'fa-droplet', 'Eau · TdE', '59 agences de la Togolaise des Eaux', 5), (GO, 'fa-bolt', 'Électricité · CEET', 'Taux d’accès 2018–2021 et 34 agences CEET', 4),
-                                                (VI, 'fa-id-card', 'État civil et identité', 'Naissances, CNI, passeports', 6), (BL, 'fa-people-roof', 'Population', 'Recensements 2010 et 2022', 2)]):
-        col.markdown(f"<div class='stat' style='border-top:4px solid {color};min-height:128px'><i class='fas {ic}' style='color:{color}'></i><div style='font-weight:700;margin:.4rem 0 .2rem'>{t}</div><div class='t'>{p}</div></div>", unsafe_allow_html=True)
-        col.button('Ouvrir', key=f'open_{page}', on_click=go_page, args=(page,), width='stretch')
-    steps = [('Choisissez une vue', 'Utilisez le menu latéral : vue 3D, électricité, agences, état civil, priorités, fiche territoire.'),
-             ('Filtrez le périmètre', 'Le sélecteur « Toutes les régions » et le bouton « Filtres » en haut s’appliquent à toutes les vues.'),
-             ('Interagissez', 'Survolez les cartes et graphiques, changez de fond (satellite ou plan), réglez les poids de l’indice de besoin.'),
-             ('Analysez et exportez', 'Le bouton « Détails » explique chaque vue ; chaque tableau s’exporte en CSV pour vos rapports.')]
-    st.markdown("<div class='hsec'>Comment démarrer ?</div><div class='steps'>" + ''.join(
-        f"<div class='stepc'><div class='num'>{i}</div><div><b>{a}</b><span>{b}</span></div></div>" for i, (a, b) in enumerate(steps, 1)) + "</div>", unsafe_allow_html=True)
-    st.markdown("""<div class='hsec'></div><div class='about'><div class='ctitle' style='font-size:1.25rem'>À propos du projet</div>
-      Ce tableau de bord, lauréat du Data Challenge du Togo AI Lab, croise sept jeux de données ouverts pour mesurer l’accès des populations aux services
-      publics de base. Il rapporte chaque volume à la population, compare 2010 et 2022 à découpage constant, signale chaque anomalie de donnée plutôt que de
-      la masquer, et propose un indice de besoin réglable pour orienter l’implantation de nouveaux guichets.</div>""", unsafe_allow_html=True)
-    st.markdown(f"""<div class='help'><div style='font-size:1.3rem;margin-bottom:.4rem'>Besoin d’aide ?</div>
-      <div style='font-size:.9rem;margin-bottom:.9rem'>Documentation complète (thématique, KPIs, choix techniques) et code source</div>
-      <a href='{REPO_URL}' target='_blank'><i class='fab fa-github'></i>&nbsp; Code source</a>
-      <a href='{REPO_URL}/tree/main/docs' target='_blank'><i class='fas fa-book'></i>&nbsp; Documentation</a>
-      <a href='https://geoportail.gouv.tg' target='_blank'><i class='fas fa-globe'></i>&nbsp; geoportail.gouv.tg</a></div>""", unsafe_allow_html=True)
+            deck3d(P, A_ret, height=430, mode='hero')
+
+    # ---- 2. chiffres clés, à cheval sur le bandeau
+    ev = [NAT['elec'][str(y)] for y in range(2018, 2022)]
+    lo_v, hi_v = min(ev), max(ev)
+    spark = ' '.join(f"{i * 26:.0f},{30 - (v - lo_v) / (hi_v - lo_v or 1) * 26:.1f}" for i, v in enumerate(ev))
+    spark_svg = (f"<svg width='82' height='34' viewBox='-3 -3 84 38'><polyline points='{spark}' fill='none' stroke='{GO}' stroke-width='2.5' "
+                 f"stroke-linecap='round' stroke-linejoin='round'/><circle cx='78' cy='{30 - (ev[-1] - lo_v) / (hi_v - lo_v or 1) * 26:.1f}' r='3.5' fill='{GO}'/></svg>")
+    cards = [(BL, 'fa-people-group', 'Population', pfmt(P.pop2022.sum() / 1e6, 2), 'M', 'habitants en 2022',
+              f"<span class='delta' style='background:#DBEAFE;color:#1E3A8A'>+{pfmt((U.pop2022.sum() / U.pop2010.sum() - 1) * 100, 1)} % depuis 2010</span>", ''),
+             (GO, 'fa-bolt', 'Électricité', pfmt(e21, 1), '%', 'des ménages raccordés',
+              f"<span class='delta' style='background:#FEF3C7;color:#92400E'>+{pfmt(e21 - e18, 1)} pts depuis 2018</span>", spark_svg),
+             (CY, 'fa-building-columns', 'Guichets', str(n_ag), '', f"agences CEET et TdE",
+              f"<span class='delta' style='background:#CFFAFE;color:#155E75'>{pfmt(ag100, 2)} pour 100 000 hab.</span>", ''),
+             (RD, 'fa-triangle-exclamation', 'Retard', str(low25), '/ 39', 'préfectures sous 25 %',
+              f"<span class='delta' style='background:#FFE4E6;color:#9F1239'>écart × {pfmt(ecart, 0)}</span>", '')]
+    with st.container(key='homekpi'):
+        for i, (col, (c, ic, tag, n, unit, t, delta, extra)) in enumerate(zip(st.columns(4, gap='small'), cards)):
+            col.markdown(f"<div class='hk' style='--c:{c};animation-delay:{.1 * i:.1f}s'><div class='top'><span class='tag'>{tag}</span>"
+                         f"<span class='ic' style='background:{c}'><i class='fas {ic}'></i></span></div>"
+                         f"<div class='n'>{anim(n)}<small>{unit}</small></div><div class='t'>{t}</div>{delta}{extra}</div>", unsafe_allow_html=True)
+
+    # ---- 3. le domaine d'étude, en image : réseau électrique, château d'eau, mairie, village
+    def pylon(x, y):
+        t = y - 118
+        return (f"<g stroke='#334155' stroke-width='2' stroke-linecap='round'><line x1='{x - 15}' y1='{y}' x2='{x}' y2='{t}'/><line x1='{x + 15}' y1='{y}' x2='{x}' y2='{t}'/>"
+                f"<line x1='{x - 27}' y1='{t + 20}' x2='{x + 27}' y2='{t + 20}'/><line x1='{x - 20}' y1='{t + 42}' x2='{x + 20}' y2='{t + 42}'/>"
+                f"<line x1='{x - 11}' y1='{t + 60}' x2='{x + 7}' y2='{t + 88}'/><line x1='{x + 11}' y1='{t + 60}' x2='{x - 7}' y2='{t + 88}'/></g>"
+                f"<circle class='spark' cx='{x - 27}' cy='{t + 20}' r='3.2'/><circle class='spark' cx='{x + 27}' cy='{t + 20}' r='3.2' style='animation-delay:.6s'/>")
+
+    def house(x, y, w=34, roof='#EA580C', d=0):
+        return (f"<rect x='{x}' y='{y - 26}' width='{w}' height='26' rx='2' fill='#FEF3C7' stroke='#D6B58A'/>"
+                f"<polygon points='{x - 4},{y - 26} {x + w / 2},{y - 44} {x + w + 4},{y - 26}' fill='{roof}'/>"
+                f"<rect class='win' x='{x + 6}' y='{y - 19}' width='8' height='8' rx='1' style='animation-delay:{d}s'/>"
+                f"<rect x='{x + w - 13}' y='{y - 15}' width='8' height='15' rx='1' fill='#92400E'/>")
+
+    def tree(x, y, r=13):
+        return f"<rect x='{x - 2}' y='{y - 14}' width='4' height='14' fill='#7C4A1E'/><circle cx='{x}' cy='{y - 22}' r='{r}' fill='#15803D'/><circle cx='{x + 6}' cy='{y - 27}' r='{r * .6}' fill='#22C55E'/>"
+
+    P1, P2, P3 = (90, 204), (270, 197), (450, 192)
+    wires = ''.join(f"<path class='wire' d='M{a[0] + dx} {a[1] - 98} Q{(a[0] + b[0]) / 2 + dx} {(a[1] + b[1]) / 2 - 76} {b[0] + dx} {b[1] - 98}'/>"
+                    for a, b in ((P1, P2), (P2, P3)) for dx in (-27, 27))
+    wires += f"<path class='wire' d='M{P3[0] + 27} {P3[1] - 98} Q{530} {150} {560} {176}'/>"
+    flag = ("<line x1='975' y1='122' x2='975' y2='52' stroke='#475569' stroke-width='2.5'/>"
+            + ''.join(f"<rect x='976' y='{54 + k * 5.6:.1f}' width='46' height='5.6' fill='{'#006A4E' if k % 2 == 0 else '#FFCE00'}'/>" for k in range(5))
+            + "<rect x='976' y='54' width='17' height='16.8' fill='#D21034'/><polygon points='984.5,57.5 986.1,61.6 990.3,61.6 986.9,64.1 988.2,68.2 984.5,65.6 980.8,68.2 982.1,64.1 978.7,61.6 982.9,61.6' fill='#FFFFFF'/>")
+    mairie = ("<rect x='902' y='152' width='146' height='58' fill='#F8FAFC' stroke='#CBD5E1'/><polygon points='893,152 975,120 1057,152' fill='#E2E8F0' stroke='#CBD5E1'/>"
+              + ''.join(f"<rect x='{914 + k * 26}' y='160' width='9' height='44' rx='2' fill='#E2E8F0'/>" for k in range(5))
+              + "<rect x='962' y='176' width='26' height='34' rx='3' fill='#0F766E'/><rect x='896' y='208' width='158' height='6' fill='#CBD5E1'/>"
+              + "<text x='975' y='147' text-anchor='middle' font-size='9' font-weight='700' fill='#475569' letter-spacing='2'>MAIRIE</text>")
+    tower = ("<g stroke='#475569' stroke-width='3'><line x1='714' y1='206' x2='728' y2='138'/><line x1='768' y1='206' x2='754' y2='138'/>"
+             "<line x1='720' y1='178' x2='762' y2='178' stroke-width='2'/></g>"
+             "<rect x='704' y='92' width='74' height='50' rx='12' fill='#0EA5E9'/><path d='M704 104 Q741 78 778 104' fill='#38BDF8'/>"
+             "<path d='M712 122 q8 -6 16 0 t16 0 t16 0 t16 0' fill='none' stroke='#E0F2FE' stroke-width='2'/>"
+             "<path d='M778 128 H806 V176' fill='none' stroke='#64748B' stroke-width='4' stroke-linecap='round'/>"
+             "<circle class='drop' cx='806' cy='184' r='4'/><circle class='drop' cx='806' cy='184' r='4' style='animation-delay:1.1s'/>")
+    scene = (f"<svg viewBox='0 0 1200 250' preserveAspectRatio='xMidYMax slice' aria-hidden='true'>"
+             f"<circle cx='1110' cy='52' r='34' fill='#FDE68A' opacity='.35'/><circle cx='1110' cy='52' r='22' fill='#FCD34D'/>"
+             f"<path class='h1' d='M0 186 C160 146 300 168 460 156 S760 136 920 160 S1100 146 1200 166 V250 H0Z' fill='#BBF7D0'/>"
+             f"<path class='h2' d='M0 212 C200 192 420 214 620 202 S1000 192 1200 210 V250 H0Z' fill='#86EFAC'/>"
+             f"{wires}{pylon(*P1)}{pylon(*P2)}{pylon(*P3)}"
+             f"{house(540, 206, d=.2)}{house(588, 208, roof='#C2410C', d=1.1)}{tree(645, 208)}{tree(690, 206, 11)}"
+             f"{tower}{mairie}{flag}{house(1080, 210, d=.6)}{house(1126, 212, roof='#B45309', d=1.6)}{tree(866, 212, 12)}"
+             f"<path d='M0 240 C300 226 640 248 1200 232' fill='none' stroke='#94A3B8' stroke-width='11'/>"
+             f"<path d='M0 240 C300 226 640 248 1200 232' fill='none' stroke='#F8FAFC' stroke-width='1.6' stroke-dasharray='14 12'/></svg>")
+    labels = [('5%', '9%', GO, 'fa-bolt', 'Électricité', f"{pfmt(e21, 1)} % des ménages"),
+              ('41%', '30%', BL, 'fa-people-group', 'Population', f"{pfmt(P.pop2022.sum() / 1e6, 1)} M d’habitants"),
+              ('55%', '6%', CY, 'fa-droplet', 'Eau', f"{int(P_ALL.ag_TdE.sum())} agences TdE"),
+              ('74%', '6%', VI, 'fa-id-card', 'État civil', 'naissances, CNI')]
+    st.markdown("<div class='scene'>" + scene + ''.join(
+        f"<div class='lab' style='left:{x};top:{y};--c:{c};animation-delay:{.15 * k:.2f}s'><i class='fas {ic}'></i>{t}<span>{s}</span></div>"
+        for k, (x, y, c, ic, t, s) in enumerate(labels)) + "</div>", unsafe_allow_html=True)
+
+    # ---- 4. le constat : trois écarts, une mini-visualisation chacun
+    st.markdown("<div class='sech'><div><div class='k'>01 · Le constat</div><h2>Trois écarts à combler</h2></div></div>", unsafe_allow_html=True)
+    low3 = known21.nsmallest(4, 'elec_2021')
+    bars = ''.join(f"<span>{r.nom}</span><span class='tr'><i style='--w:{max(r.elec_2021, 1.5):.1f}%;--c:{RD}'></i></span><b>{pfmt(r.elec_2021, 1)} %</b>" for r in low3.itertuples())
+    bars += f"<span><b>National</b></span><span class='tr'><i style='--w:{e21:.1f}%;--c:{GO}'></i></span><b>{pfmt(e21, 1)} %</b>"
+    shares = P.groupby('reg').pop2022.sum().sort_values(ascending=False) / P.pop2022.sum() * 100
+    stack = ''.join(f"<i style='--w:{v:.2f}%;--c:{CM[k]};animation-delay:{.08 * j:.2f}s' title='{k} · {pfmt(v, 1)} %'></i>" for j, (k, v) in enumerate(shares.items()))
+    leg = ''.join(f"<span style='--c:{CM[k]}'>{k} {pfmt(v, 0)} %</span>" for k, v in shares.items())
+    tags = ''.join(f"<span class='no'>{n}</span>" for n in sans_ag.nom)
+    ins = [(GO, '#FEF3C7', 'fa-bolt', 'Électricité', f"× {pfmt(ecart, 0)}", 'd’écart', 'entre préfectures extrêmes (2021)', f"<div class='bars'>{bars}</div>"),
+           (CY, '#CFFAFE', 'fa-droplet', 'Guichets', str(len(sans_ag)), 'préfectures', 'sans aucune agence CEET ni TdE', f"<div class='tags'>{tags}</div>"),
+           (BL, '#DBEAFE', 'fa-people-group', 'Population', pfmt(shares.get('Grand Lomé', 0), 0) + ' %', 'des habitants', 'vivent dans le Grand Lomé',
+            f"<div class='stack'>{stack}</div><div class='leg'>{leg}</div>")]
+    for i, (col, (c, s, ic, hd, big, unit, lead, viz)) in enumerate(zip(st.columns(3, gap='medium'), ins)):
+        col.markdown(f"<div class='ins' style='--c:{c};--s:{s};animation-delay:{.1 * i:.1f}s'><div class='hd'><i class='fas {ic}'></i>{hd}</div>"
+                     f"<div class='big'>{anim(big)}<small>{unit}</small></div><div class='lead' style='min-height:0'>{lead}</div><div class='viz'>{viz}</div></div>", unsafe_allow_html=True)
+
+    # ---- 5. les neuf vues, en tuiles compactes
+    st.markdown("<div class='sech'><div><div class='k'>02 · Explorer</div><h2>Neuf vues pour décider</h2></div></div>", unsafe_allow_html=True)
+    MODS = [(1, 'fa-cube', '#047857', '#D1FAE5'), (2, 'fa-people-group', BL, '#DBEAFE'), (3, 'fa-chart-line', '#0F766E', '#CCFBF1'),
+            (4, 'fa-bolt', GO, '#FEF3C7'), (5, 'fa-droplet', CY, '#CFFAFE'), (6, 'fa-id-card', VI, '#EDE9FE'),
+            (7, 'fa-bullseye', RD, '#FFE4E6'), (8, 'fa-location-dot', '#B45309', '#FFEDD5'), (9, 'fa-clipboard-check', '#475569', '#F1F5F9')]
+    for row in range(3):
+        for col, (pg, ic, c, s) in zip(st.columns(3, gap='small'), MODS[row * 3:row * 3 + 3]):
+            with col.container(key=f'mod{pg}'):
+                st.markdown(f"<div class='mds' style='--c:{c};--s:{s}'><span class='ic'><i class='fas {ic}'></i></span>"
+                            f"<div><span class='no'>{pg:02d}</span><b>{PAGES[pg]}</b></div></div>", unsafe_allow_html=True)
+                st.button('Ouvrir  →', key=f'open_{pg}', on_click=go_page, args=(pg,), width='stretch')
+
+    # ---- 6. ressources
+    st.markdown(f"""<div class='endband'><div><div class='k'>Données ouvertes · décision publique</div><h3>Sept jeux de données croisés, chaque anomalie signalée</h3>
+      <p>Volumes rapportés à la population, recensements comparés à découpage constant, indice de besoin réglable.</p></div>
+      <div class='links'>
+        <a href='{REPO_URL}' target='_blank'><i class='fab fa-github'></i><span>Code source</span><i class='fas fa-arrow-right go'></i></a>
+        <a href='{REPO_URL}/tree/main/docs' target='_blank'><i class='fas fa-book'></i><span>Documentation</span><i class='fas fa-arrow-right go'></i></a>
+        <a href='https://geoportail.gouv.tg' target='_blank'><i class='fas fa-globe'></i><span>geoportail.gouv.tg</span><i class='fas fa-arrow-right go'></i></a>
+      </div></div>""", unsafe_allow_html=True)
 
 # ================================================================== 01 · VUE 3D
 elif nav == PAGES[1]:
@@ -338,15 +506,17 @@ elif nav == PAGES[1]:
         with st.container(key='card_c1'):
             ctitle(f'Électricité {elec_year} × agences : 4 zones d’action')
             med_elec = Pf[elec_col].median(); med_ag = Pf.ag_pour_100k.median()
-            fig = px.scatter(Pf, x=elec_col, y='ag_pour_100k', size='pop2022', color='reg', hover_name='nom', color_discrete_map=CM, size_max=40,
-                             hover_data={elec_col: ':.1f', 'ag_pour_100k': ':.2f', 'pop2022': ':,', 'reg': True},
-                             labels={elec_col: f'Accès à l’électricité {elec_year} (%)', 'ag_pour_100k': 'Agences pour 100 000 hab.', 'reg': 'Région'})
-            fig.add_vline(x=med_elec, line_dash='dash', line_color='#6B7E91'); fig.add_hline(y=med_ag, line_dash='dash', line_color='#6B7E91')
-            for x, y, xa, ya, text, color in [(.01, .02, 'left', 'bottom', 'PRIORITÉ DOUBLE', RD), (.01, .98, 'left', 'top', 'PRIORITÉ ÉLECTRICITÉ', GO),
-                                              (.99, .02, 'right', 'bottom', 'PRIORITÉ AGENCES', VI), (.99, .98, 'right', 'top', 'CONSOLIDER', GR)]:
-                fig.add_annotation(x=x, y=y, xref='paper', yref='paper', xanchor=xa, yanchor=ya, text=f'<b>{text}</b>', showarrow=False,
-                                   font=dict(size=10, color=color), bgcolor='rgba(255,255,255,.8)')
-            st.plotly_chart(style(fig, 360), width='stretch')
+            def _fig():
+                fig = px.scatter(Pf, x=elec_col, y='ag_pour_100k', size='pop2022', color='reg', hover_name='nom', color_discrete_map=CM, size_max=40,
+                                 hover_data={elec_col: ':.1f', 'ag_pour_100k': ':.2f', 'pop2022': ':,', 'reg': True},
+                                 labels={elec_col: f'Accès à l’électricité {elec_year} (%)', 'ag_pour_100k': 'Agences pour 100 000 hab.', 'reg': 'Région'})
+                fig.add_vline(x=med_elec, line_dash='dash', line_color='#6B7E91'); fig.add_hline(y=med_ag, line_dash='dash', line_color='#6B7E91')
+                for x, y, xa, ya, text, color in [(.01, .02, 'left', 'bottom', 'PRIORITÉ DOUBLE', RD), (.01, .98, 'left', 'top', 'PRIORITÉ ÉLECTRICITÉ', GO),
+                                                  (.99, .02, 'right', 'bottom', 'PRIORITÉ AGENCES', VI), (.99, .98, 'right', 'top', 'CONSOLIDER', GR)]:
+                    fig.add_annotation(x=x, y=y, xref='paper', yref='paper', xanchor=xa, yanchor=ya, text=f'<b>{text}</b>', showarrow=False,
+                                       font=dict(size=10, color=color), bgcolor='rgba(255,255,255,.8)')
+                return style(fig, 360)
+            st.plotly_chart(cfig(_fig), width='stretch')
             cdesc('Taille des bulles : population. Lignes pointillées : médianes des préfectures sélectionnées.')
     with b:
         with st.container(key='card_c2'):
@@ -355,10 +525,12 @@ elif nav == PAGES[1]:
             mm = pd.melt(pd.DataFrame({'Région': Rf.reg, 'Population': Rf['pop'] / Rf['pop'].sum() * 100, 'Agences': Rf.ag / max(Rf.ag.sum(), 1) * 100,
                                        'Personnes sans électricité': Rf.sans / Rf.sans.sum() * 100}), id_vars='Région', var_name='Part', value_name='%')
             mm['etiquette'] = mm['%'].map(lambda v: pfmt(v, 0))
-            fig = px.bar(mm, x='Région', y='%', color='Part', barmode='group', color_discrete_sequence=[BL, CY, GO], text='etiquette')
-            fig.update_traces(textposition='outside', cliponaxis=False, textfont=dict(size=10), textangle=0)
-            fig.update_yaxes(title='Part du total national (%)', range=[0, mm['%'].max() * 1.2])
-            st.plotly_chart(style(fig, 360), width='stretch')
+            def _fig():
+                fig = px.bar(mm, x='Région', y='%', color='Part', barmode='group', color_discrete_sequence=[BL, CY, GO], text='etiquette')
+                fig.update_traces(textposition='outside', cliponaxis=False, textfont=dict(size=10), textangle=0)
+                fig.update_yaxes(title='Part du total national (%)', range=[0, mm['%'].max() * 1.2])
+                return style(fig, 360)
+            st.plotly_chart(cfig(_fig), width='stretch')
     cd = Pf[[elec_col, 'ag_pour_100k']].dropna()
     r = np.corrcoef(cd[elec_col], cd.ag_pour_100k)[0, 1] if len(cd) > 2 and cd.ag_pour_100k.nunique() > 1 else float('nan')
     signal(f"<b>Le signal.</b> Le Grand Lomé concentre {pfmt(P[P.region == 'DAGL'].pop2022.sum() / P.pop2022.sum() * 100, 0)} % des habitants. "
@@ -410,19 +582,26 @@ elif nav == PAGES[2]:
             t1, t2, t3, t4 = st.tabs(['Préfectures', 'Communes', 'Cantons', 'Classements'], key='tabs_1', on_change='rerun')
             with t1:
                 if t1.open:
-                    fig = px.treemap(Pf, path=[px.Constant('Togo'), 'reg', 'nom'], values='pop2022', color='reg', color_discrete_map=CM | {'(?)': '#223'})
-                    fig.update_traces(textinfo='label+percent root'); st.plotly_chart(style(fig, 470, False), width='stretch')
+                    def _fig():
+                        fig = px.treemap(Pf, path=[px.Constant('Togo'), 'reg', 'nom'], values='pop2022', color='reg', color_discrete_map=CM | {'(?)': '#223'})
+                        fig.update_traces(textinfo='label+percent root')
+                        return style(fig, 470, False)
+                    st.plotly_chart(cfig(_fig), width='stretch')
                     cdesc('Surface proportionnelle à la population 2022.')
             with t2:
                 if t2.open:
-                    fig = px.histogram(Cf_profile, x='pop', nbins=25, color_discrete_sequence=[BL], labels={'pop': 'Population de la commune'})
-                    fig.add_vline(x=Cf_profile['pop'].median(), line_dash='dash', line_color=GO, annotation_text='médiane')
-                    st.plotly_chart(style(fig, 470, False), width='stretch'); cdesc('Nombre de communes par tranche de population.')
+                    def _fig():
+                        fig = px.histogram(Cf_profile, x='pop', nbins=25, color_discrete_sequence=[BL], labels={'pop': 'Population de la commune'})
+                        fig.add_vline(x=Cf_profile['pop'].median(), line_dash='dash', line_color=GO, annotation_text='médiane')
+                        return style(fig, 470, False)
+                    st.plotly_chart(cfig(_fig), width='stretch'); cdesc('Nombre de communes par tranche de population.')
             with t3:
                 if t3.open:
-                    fig = px.histogram(K_profile, x='pop', nbins=30, color_discrete_sequence=[VI], labels={'pop': 'Population du canton'})
-                    fig.add_vline(x=K_profile['pop'].median(), line_dash='dash', line_color=GO, annotation_text='médiane')
-                    st.plotly_chart(style(fig, 470, False), width='stretch'); cdesc('Les populations des cantons se réconcilient avec celles des communes.')
+                    def _fig():
+                        fig = px.histogram(K_profile, x='pop', nbins=30, color_discrete_sequence=[VI], labels={'pop': 'Population du canton'})
+                        fig.add_vline(x=K_profile['pop'].median(), line_dash='dash', line_color=GO, annotation_text='médiane')
+                        return style(fig, 470, False)
+                    st.plotly_chart(cfig(_fig), width='stretch'); cdesc('Les populations des cantons se réconcilient avec celles des communes.')
             with t4:
                 if t4.open:
                     max_communes = min(25, len(Cf_profile))
@@ -479,11 +658,14 @@ elif nav == PAGES[3]:
                     col = {'Croissance totale (%)': 'croissance_pct', 'Croissance annuelle (%)': 'taux_annuel_pct'}.get(mode) or 'gain'
                     Uo = Uf.sort_values(col)
                     Uo = Uo.assign(Évolution=Uo.atypique.map({True: 'Atypique (limites modifiées ?)', False: 'Comparable'}))
-                    fig = px.bar(Uo, x=col, y='unite', orientation='h', color='Évolution',
-                                 color_discrete_map={'Comparable': CY, 'Atypique (limites modifiées ?)': GO},
-                                 hover_data={'pop2010': ':,', 'pop2022': ':,', 'prefectures_2022': True, 'Évolution': False}, labels={'unite': '', col: mode})
-                    if col == 'croissance_pct': fig.add_vline(x=nat_g, line_dash='dash', line_color=RD, annotation_text='moyenne nationale', annotation_position='bottom right', annotation_font=dict(size=10, color=RD))
-                    fig.update_yaxes(tickfont=dict(size=9)); st.plotly_chart(style(fig, 520), width='stretch')
+                    def _fig():
+                        fig = px.bar(Uo, x=col, y='unite', orientation='h', color='Évolution',
+                                     color_discrete_map={'Comparable': CY, 'Atypique (limites modifiées ?)': GO},
+                                     hover_data={'pop2010': ':,', 'pop2022': ':,', 'prefectures_2022': True, 'Évolution': False}, labels={'unite': '', col: mode})
+                        if col == 'croissance_pct': fig.add_vline(x=nat_g, line_dash='dash', line_color=RD, annotation_text='moyenne nationale', annotation_position='bottom right', annotation_font=dict(size=10, color=RD))
+                        fig.update_yaxes(tickfont=dict(size=9))
+                        return style(fig, 520)
+                    st.plotly_chart(cfig(_fig), width='stretch')
             with t2:
                 if t2.open:
                     a, b = st.columns(2)
@@ -491,8 +673,11 @@ elif nav == PAGES[3]:
                     g = Uf.taux_annuel_pct / 100 if sc.startswith('Rythme propre') else pd.Series(((U.pop2022.sum() / U.pop2010.sum()) ** (1 / 12) - 1), index=Uf.index)
                     Uf['proj'] = Uf.pop2022 * (1 + g) ** (h - 2022)
                     pr = Uf.groupby('region').agg(a=('pop2022', 'sum'), p=('proj', 'sum')).reset_index(); pr['reg'] = pr.region.map(rname)
-                    fig = go.Figure([go.Bar(x=pr.reg, y=pr.a, name='2022', marker_color=BL), go.Bar(x=pr.reg, y=pr.p, name=str(h), marker_color=CY)])
-                    fig.update_layout(barmode='group'); st.plotly_chart(style(fig, 400), width='stretch')
+                    def _fig():
+                        fig = go.Figure([go.Bar(x=pr.reg, y=pr.a, name='2022', marker_color=BL), go.Bar(x=pr.reg, y=pr.p, name=str(h), marker_color=CY)])
+                        fig.update_layout(barmode='group')
+                        return style(fig, 400)
+                    st.plotly_chart(cfig(_fig), width='stretch')
                     cdesc(f"Total projeté en {h} : {pfmt(Uf.proj.sum() / 1e6, 2)} M d’habitants (scénario tendanciel).")
     with m:
         with st.container(key='card_m3'):
@@ -508,13 +693,18 @@ elif nav == PAGES[3]:
 
 # ================================================================== 04 · ÉLECTRICITÉ
 elif nav == PAGES[4]:
+    _k = P.dropna(subset=[elec_col]); wnat = (_k.pop2022 * _k[elec_col]).sum() / _k.pop2022.sum()   # taux national recalculé depuis les préfectures
     show = details('Détails · Accès à l’électricité', [
         ('Contexte et objectifs', f"Le taux national d’accès des ménages à l’électricité passe de 45,1 % en 2018 à 57,8 % en 2021, mais l’écart entre préfectures reste extrême. "
          'Cette vue identifie les territoires en retard, le nombre de personnes concernées et le rythme de rattrapage.'),
-        ('Méthodologie', 'Personnes sans accès = population 2022 × (1 − taux de l’année choisie). L’année d’atteinte de 95 % prolonge la tendance linéaire 2018–2021. '
+        ('Méthodologie', 'Personnes sans accès = population 2022 × (1 − taux de l’année choisie) : la population n’est connue que par les recensements '
+         '2010 et 2022, on applique donc les taux 2018–2021 à la population 2022 (ordre de grandeur, pas un dénombrement). L’année d’atteinte de 95 % prolonge la tendance linéaire 2018–2021. '
          'Le Gini pondéré par la population mesure la concentration de l’accès (0 = égalité parfaite).'),
         ('Qualité des données', 'Deux taux publiés dépassent 100 % (Zio 2021 : 106,8 % ; Agoé-Nyivé 2019 : 106,5 %) : ils sont plafonnés à 100 %. '
-         'Douze préfectures partagent leur taux avec une voisine (taux publiés par groupe).'),
+         'Douze préfectures partagent leur taux avec une voisine (taux publiés par groupe). '
+         f'Les taux préfectoraux pondérés par la population 2022 donnent {pfmt(wnat, 1)} % en {elec_year}, contre {pfmt(NAT["elec"][str(elec_year)], 1)} % publiés au niveau national : '
+         'l’écart (2 à 3 points chaque année) vient de la pondération par la population 2022 plutôt que par les ménages de l’année, du plafonnement à 100 % et '
+         'des taux publiés par groupe. Les cartes chiffrées citent le taux national publié ; les volumes de personnes sans accès reposent sur les taux préfectoraux.'),
         ('Sources', SOURCES_MD)])
     title_box('Accès des ménages à l’électricité', 'Électricité · CEET · ' + SUB, show, key='det4')
     known = Pf.dropna(subset=[elec_col])
@@ -525,7 +715,7 @@ elif nav == PAGES[4]:
     with k:
         with st.container(key='card_k4'):
             kpi(st, pfmt(NAT['elec'][str(elec_year)], 1) + ' %', f'taux national {elec_year} (publié)', 'fa-bolt', PASTEL['ambre'])
-            kpi(st, pfmt(est / 1e6, 2) + ' M' if pd.notna(est) else 'n.d.', f'personnes sans accès (estimation {elec_year})', 'fa-plug-circle-xmark', PASTEL['peche'])
+            kpi(st, pfmt(est / 1e6, 2) + ' M' if pd.notna(est) else 'n.d.', f'personnes sans accès (taux {elec_year} × population 2022)', 'fa-plug-circle-xmark', PASTEL['peche'])
             kpi(st, pfmt(lo[elec_col], 1) + ' %' if lo is not None else 'n.d.', f'taux le plus bas : {lo.nom}' if lo is not None else 'aucun taux disponible', 'fa-arrow-down', PASTEL['rose'])
             kpi(st, str(int((known[elec_col] < 25).sum())), 'préfectures sous 25 % d’accès', 'fa-triangle-exclamation', PASTEL['jaune'])
         with st.container(key='card_t4'):
@@ -540,18 +730,20 @@ elif nav == PAGES[4]:
                     ea = Pf.melt(id_vars=['nom', 'reg', 'pop2022'], value_vars=[f'elec_{y}' for y in range(2018, 2022)], var_name='Année', value_name='Taux').dropna(subset=['Taux'])
                     ea['Année'] = ea.Année.str[-4:]
                     order = list(Pf.sort_values('elec_2021', na_position='first').nom)
-                    fig = px.bar(ea, x='Taux', y='nom', orientation='h', animation_frame='Année', color='Taux', range_x=[0, 100], range_color=[0, 100],
-                                 color_continuous_scale=['#7A1F0E', '#C2410C', '#F59E0B', '#FCD34D', '#FEF9C3'], hover_data={'pop2022': ':,', 'reg': True},
-                                 labels={'Taux': 'Accès à l’électricité (%)', 'nom': '', 'pop2022': 'Population', 'reg': 'Région'})
-                    fig.update_yaxes(categoryorder='array', categoryarray=order, tickfont=dict(size=9))
-                    fig.update_xaxes(side='top', title_standoff=6)  # axe en haut : le curseur des années garde le bas pour lui
-                    fig.update_coloraxes(showscale=False)
-                    fig = style(fig, max(460, len(Pf) * 15), False)
-                    if fig.layout.updatemenus:
-                        fig.layout.updatemenus[0].buttons[0].args[1].update(frame=dict(duration=900, redraw=True), transition=dict(duration=650, easing='cubic-in-out'))
-                        fig.update_layout(updatemenus=[dict(fig.layout.updatemenus[0].to_plotly_json(), x=0, y=-.04, bgcolor='#BBF7D0', bordercolor='#BBF7D0', font=dict(color='#064E3B'))],
-                                          sliders=[dict(fig.layout.sliders[0].to_plotly_json(), currentvalue=dict(prefix='Année : ', font=dict(size=14, color='#005566')), pad=dict(t=40))])
-                    st.plotly_chart(fig, width='stretch', key='el_anim')
+                    def _fig():
+                        fig = px.bar(ea, x='Taux', y='nom', orientation='h', animation_frame='Année', color='Taux', range_x=[0, 100], range_color=[0, 100],
+                                     color_continuous_scale=['#7A1F0E', '#C2410C', '#F59E0B', '#FCD34D', '#FEF9C3'], hover_data={'pop2022': ':,', 'reg': True},
+                                     labels={'Taux': 'Accès à l’électricité (%)', 'nom': '', 'pop2022': 'Population', 'reg': 'Région'})
+                        fig.update_yaxes(categoryorder='array', categoryarray=order, tickfont=dict(size=9))
+                        fig.update_xaxes(side='top', title_standoff=6)  # axe en haut : le curseur des années garde le bas pour lui
+                        fig.update_coloraxes(showscale=False)
+                        fig = style(fig, max(460, len(Pf) * 15), False)
+                        if fig.layout.updatemenus:
+                            fig.layout.updatemenus[0].buttons[0].args[1].update(frame=dict(duration=900, redraw=True), transition=dict(duration=650, easing='cubic-in-out'))
+                            fig.update_layout(updatemenus=[dict(fig.layout.updatemenus[0].to_plotly_json(), x=0, y=-.04, bgcolor='#BBF7D0', bordercolor='#BBF7D0', font=dict(color='#064E3B'))],
+                                              sliders=[dict(fig.layout.sliders[0].to_plotly_json(), currentvalue=dict(prefix='Année : ', font=dict(size=14, color='#005566')), pad=dict(t=40))])
+                        return fig
+                    st.plotly_chart(cfig(_fig), width='stretch', key='el_anim')
                     cdesc('Appuyez sur ▶ : chaque barre progresse de 2018 à 2021. Préfectures triées selon le taux 2021.')
             with t1:
                 if t1.open:
@@ -560,23 +752,30 @@ elif nav == PAGES[4]:
                     nn = b.slider('Préfectures affichées', 5, 39, 15, key='el_n')
                     col, asc = (elec_col, True) if mes.startswith('Taux') else ('sans_elec_reference', False)
                     d = Pf.sort_values(col, ascending=asc).head(nn)
-                    fig = px.bar(d, x=col, y='nom', orientation='h', color='reg', color_discrete_map=CM, labels={col: mes, 'nom': '', 'reg': 'Région'})
-                    fig.update_yaxes(autorange='reversed'); st.plotly_chart(style(fig, max(380, nn * 22)), width='stretch')
+                    def _fig():
+                        fig = px.bar(d, x=col, y='nom', orientation='h', color='reg', color_discrete_map=CM, labels={col: mes, 'nom': '', 'reg': 'Région'})
+                        fig.update_yaxes(autorange='reversed')
+                        return style(fig, max(380, nn * 22))
+                    st.plotly_chart(cfig(_fig), width='stretch')
             with t2:
                 if t2.open:
                     sel_p = st.multiselect('Préfectures à comparer', sorted(Pf.nom), default=list(Pf.sort_values(elec_col).nom.head(3)) + list(Pf.sort_values(elec_col).nom.tail(1)), key='el_cmp', placeholder='Choisir des préfectures')
                     if sel_p:
                         d = Pf[Pf.nom.isin(sel_p)].melt(id_vars='nom', value_vars=[f'elec_{y}' for y in range(2018, 2022)], var_name='Année', value_name='Taux'); d['Année'] = d.Année.str[-4:]
-                        fig = px.line(d, x='Année', y='Taux', color='nom', markers=True, labels={'Taux': 'Accès (%)', 'nom': ''})
-                        st.plotly_chart(style(fig, 400), width='stretch')
+                        def _fig():
+                            fig = px.line(d, x='Année', y='Taux', color='nom', markers=True, labels={'Taux': 'Accès (%)', 'nom': ''})
+                            return style(fig, 400)
+                        st.plotly_chart(cfig(_fig), width='stretch')
             with t3:
                 if t3.open:
                     people = Pf.pop2022 * Pf[elec_col] / 100
                     g2 = weighted_gini(Pf.pop2022, people); ep, es = weighted_lorenz(Pf.pop2022, people)
-                    f = go.Figure([go.Scatter(x=[0, 1], y=[0, 1], line=dict(dash='dash', color='#6B7E91'), name='Égalité parfaite'),
-                                   go.Scatter(x=ep, y=es, name='Électricité', line=dict(color=GO, width=3), fill='tonexty', fillcolor='rgba(184,117,0,.16)')])
-                    f.update_layout(xaxis_title='Part cumulée de la population', yaxis_title='Part cumulée des personnes avec accès')
-                    st.plotly_chart(style(f, 380), width='stretch')
+                    def _fig():
+                        f = go.Figure([go.Scatter(x=[0, 1], y=[0, 1], line=dict(dash='dash', color='#6B7E91'), name='Égalité parfaite'),
+                                       go.Scatter(x=ep, y=es, name='Électricité', line=dict(color=GO, width=3), fill='tonexty', fillcolor='rgba(184,117,0,.16)')])
+                        f.update_layout(xaxis_title='Part cumulée de la population', yaxis_title='Part cumulée des personnes avec accès')
+                        return style(f, 380)
+                    st.plotly_chart(cfig(_fig), width='stretch')
                     cdesc(f"Courbe de Lorenz pondérée · Gini = {pfmt(g2, 2) if np.isfinite(g2) else 'n.d.'} ; écart entre préfectures extrêmes × {pfmt(known[elec_col].max() / known[elec_col].min(), 0) if len(known) else 'n.d.'}.")
     with m:
         with st.container(key='card_m4'):
@@ -620,14 +819,20 @@ elif nav == PAGES[5]:
             with t1:
                 if t1.open:
                     d = Pf.sort_values('ag_pour_100k').head(20)
-                    fig = px.bar(d, x='ag_pour_100k', y='nom', orientation='h', color='reg', color_discrete_map=CM, labels={'ag_pour_100k': 'Agences pour 100 000 hab.', 'nom': '', 'reg': 'Région'})
-                    fig.update_yaxes(autorange='reversed'); st.plotly_chart(style(fig, 500), width='stretch')
+                    def _fig():
+                        fig = px.bar(d, x='ag_pour_100k', y='nom', orientation='h', color='reg', color_discrete_map=CM, labels={'ag_pour_100k': 'Agences pour 100 000 hab.', 'nom': '', 'reg': 'Région'})
+                        fig.update_yaxes(autorange='reversed')
+                        return style(fig, 500)
+                    st.plotly_chart(cfig(_fig), width='stretch')
             with t2:
                 if t2.open:
                     g1 = weighted_gini(Pf.pop2022, Pf.ag_total); ap, ash = weighted_lorenz(Pf.pop2022, Pf.ag_total)
                     trace = go.Scatter(x=ap, y=ash, name='Agences', line=dict(color=CY, width=3), fill='tonexty', fillcolor='rgba(0,127,155,.16)') if np.isfinite(g1) else go.Scatter(x=[0, 1], y=[0, 0], name='Aucune agence', line=dict(color=CY, width=3))
-                    f = go.Figure([go.Scatter(x=[0, 1], y=[0, 1], line=dict(dash='dash', color='#6B7E91'), name='Égalité parfaite'), trace])
-                    f.update_layout(xaxis_title='Part cumulée de la population', yaxis_title='Part cumulée des agences'); st.plotly_chart(style(f, 400), width='stretch')
+                    def _fig():
+                        f = go.Figure([go.Scatter(x=[0, 1], y=[0, 1], line=dict(dash='dash', color='#6B7E91'), name='Égalité parfaite'), trace])
+                        f.update_layout(xaxis_title='Part cumulée de la population', yaxis_title='Part cumulée des agences')
+                        return style(f, 400)
+                    st.plotly_chart(cfig(_fig), width='stretch')
                     if np.isfinite(g1): cdesc(f'Courbe de Lorenz pondérée · Gini des agences = {pfmt(g1, 2)} (0 = égalité parfaite).')
                     else: warn('Le Gini ne peut pas être calculé sans agence dans la sélection.')
             with t3:
@@ -647,13 +852,15 @@ elif nav == PAGES[5]:
                 st.info('Aucune agence ne correspond aux filtres.')
             else:
                 fond = st.radio('Fond', ['Satellite', 'Plan'], horizontal=True, key='m5p_fond')
-                fig = px.scatter_map(Af.assign(Service=Af.operateur.map({'TdE': 'TdE · eau', 'CEET': 'CEET · électricité'})), lat='lat', lon='lon', color='Service',
-                                     hover_name='etab_nom', hover_data={'nom_pref': True, 'statut': True, 'lat': False, 'lon': False},
-                                     color_discrete_map={'TdE · eau': '#38BDF8', 'CEET · électricité': '#FBBF24'}, labels={'nom_pref': 'Préfecture', 'statut': 'Statut'},
-                                     zoom=MAP_ZOOM, center={'lat': 8.62, 'lon': 0.98})
-                fig.update_traces(marker=dict(size=11, opacity=.95))
-                basemap(style(fig, 520), fond); fig.update_layout(margin=dict(l=0, r=0, t=0, b=0), legend=dict(orientation='h', y=.99, yanchor='top', x=.01, bgcolor='rgba(255,255,255,.9)', title=dict(text='')))
-                st.plotly_chart(fig, width='stretch', key='m5_points')
+                def _fig():
+                    fig = px.scatter_map(Af.assign(Service=Af.operateur.map({'TdE': 'TdE · eau', 'CEET': 'CEET · électricité'})), lat='lat', lon='lon', color='Service',
+                                         hover_name='etab_nom', hover_data={'nom_pref': True, 'statut': True, 'lat': False, 'lon': False},
+                                         color_discrete_map={'TdE · eau': '#38BDF8', 'CEET · électricité': '#FBBF24'}, labels={'nom_pref': 'Préfecture', 'statut': 'Statut'},
+                                         zoom=MAP_ZOOM, center={'lat': 8.62, 'lon': 0.98})
+                    fig.update_traces(marker=dict(size=11, opacity=.95))
+                    basemap(style(fig, 520), fond); fig.update_layout(margin=dict(l=0, r=0, t=0, b=0), legend=dict(orientation='h', y=.99, yanchor='top', x=.01, bgcolor='rgba(255,255,255,.9)', title=dict(text='')))
+                    return fig
+                st.plotly_chart(cfig(_fig), width='stretch', key='m5_points', config=MAPCFG)
 
 # ================================================================== 06 · ÉTAT CIVIL ET IDENTITÉ
 elif nav == PAGES[6]:
@@ -694,25 +901,36 @@ elif nav == PAGES[6]:
                     if d.empty: st.info('Sélectionnez au moins un indicateur.')
                     else:
                         d = d.assign(serie_lbl=d.indicateur.map(ec_court) + np.where(d.serie_double, ' (série ' + d.serie.astype(str) + ')', ''))
-                        fig = px.line(d, x='Date', y='Value', color='serie_lbl', line_dash='sexe' if sx != 'Total' else None, markers=True, hover_data={'indicateur': True, 'serie_lbl': False}, labels={'indicateur': 'Indicateur officiel', 'Value': 'Nombre', 'Date': '', 'serie_lbl': ''})
-                        ad = d[d.anomalie]
-                        if len(ad): fig.add_trace(go.Scatter(x=ad.Date, y=ad.Value, mode='markers', marker=dict(symbol='x', size=14, color=RD), name='Valeur aberrante'))
-                        fig.update_xaxes(dtick=1); st.plotly_chart(style(fig, 400), width='stretch')
+                        def _fig():
+                            fig = px.line(d, x='Date', y='Value', color='serie_lbl', line_dash='sexe' if sx != 'Total' else None, markers=True, hover_data={'indicateur': True, 'serie_lbl': False}, labels={'indicateur': 'Indicateur officiel', 'Value': 'Nombre', 'Date': '', 'serie_lbl': ''})
+                            ad = d[d.anomalie]
+                            if len(ad): fig.add_trace(go.Scatter(x=ad.Date, y=ad.Value, mode='markers', marker=dict(symbol='x', size=14, color=RD), name='Valeur aberrante'))
+                            fig.update_xaxes(dtick=1)
+                            return style(fig, 400)
+                        st.plotly_chart(cfig(_fig), width='stretch')
             with t2:
                 if t2.open:
                     d = I[I.Date.between(y0, y1)]
                     mes = st.radio('Mesure', ['Nombre de documents', 'Pour 1 000 habitants'], horizontal=True, key='id_mes')
-                    if mes.startswith('Nombre'):
-                        f = go.Figure([go.Bar(x=d.Date, y=d[CNI], name='CNI', marker_color=VI), go.Bar(x=d.Date, y=d['Passeports'], name='Passeports', marker_color=BL),
-                                       go.Bar(x=d.Date, y=d['Cartes professionnelles'], name='Cartes professionnelles', marker_color='#A78BFA')]); f.update_layout(barmode='stack')
-                    else:
-                        f = go.Figure([go.Scatter(x=d.Date, y=d.CNI_pour_1000, name='CNI pour 1 000 hab.', mode='lines+markers', line=dict(color=VI, width=3)),
-                                       go.Scatter(x=d.Date, y=d.Passeports_pour_1000, name='Passeports pour 1 000 hab.', mode='lines+markers', line=dict(color=BL, width=3))])
-                    f.update_xaxes(dtick=1); st.plotly_chart(style(f, 420), width='stretch')
+                    def _fig():
+                        if mes.startswith('Nombre'):
+                            f = go.Figure([go.Bar(x=d.Date, y=d[CNI], name='CNI', marker_color=VI), go.Bar(x=d.Date, y=d['Passeports'], name='Passeports', marker_color=BL),
+                                           go.Bar(x=d.Date, y=d['Cartes professionnelles'], name='Cartes professionnelles', marker_color='#A78BFA')]); f.update_layout(barmode='stack')
+                        else:
+                            f = go.Figure([go.Scatter(x=d.Date, y=d.CNI_pour_1000, name='CNI pour 1 000 hab.', mode='lines+markers', line=dict(color=VI, width=3)),
+                                           go.Scatter(x=d.Date, y=d.Passeports_pour_1000, name='Passeports pour 1 000 hab.', mode='lines+markers', line=dict(color=BL, width=3))])
+                        f.update_xaxes(dtick=1)
+                        return style(f, 420)
+                    st.plotly_chart(cfig(_fig), width='stretch')
             with t3:
                 if t3.open:
-                    cni = I.dropna(subset=[CNI]); f = px.line(cni, x='Date', y=CNI, markers=True, color_discrete_sequence=[RD], labels={CNI: 'CNI produites', 'Date': ''})
-                    f.update_xaxes(dtick=1); st.plotly_chart(style(f, 420, False), width='stretch'); cdesc('CNI et cartes professionnelles non publiées pour 2021.')
+                    cni = I.dropna(subset=[CNI])
+
+                    def _fig():
+                        f = px.line(cni, x='Date', y=CNI, markers=True, color_discrete_sequence=[RD], labels={CNI: 'CNI produites', 'Date': ''})
+                        f.update_xaxes(dtick=1)
+                        return style(f, 420, False)
+                    st.plotly_chart(cfig(_fig), width='stretch'); cdesc('CNI et cartes professionnelles non publiées pour 2021.')
     with m:
         with st.container(key='card_m6'):
             ctitle('Repère territorial modélisé')
@@ -777,21 +995,29 @@ elif nav == PAGES[7]:
             with t1:
                 if t1.open:
                     nn = st.slider('Préfectures affichées', 5, 39, 12, key='n_pri')
-                    f = px.bar(d.head(nn), x='besoin', y='nom', orientation='h', color='reg', color_discrete_map=CM, labels={'besoin': 'Indice de besoin (0–100)', 'nom': '', 'reg': 'Région'})
-                    f.update_yaxes(autorange='reversed'); st.plotly_chart(style(f, max(380, nn * 24)), width='stretch')
+                    def _fig():
+                        f = px.bar(d.head(nn), x='besoin', y='nom', orientation='h', color='reg', color_discrete_map=CM, labels={'besoin': 'Indice de besoin (0–100)', 'nom': '', 'reg': 'Région'})
+                        f.update_yaxes(autorange='reversed')
+                        return style(f, max(380, nn * 24))
+                    st.plotly_chart(cfig(_fig), width='stretch')
             with t2:
                 if t2.open:
                     robust = d.nlargest(10, 'top5_pct').sort_values('top5_pct')
-                    f = px.bar(robust, x='top5_pct', y='nom', orientation='h', color='reg', color_discrete_map=CM, text='top5_pct', labels={'top5_pct': 'Présente dans le top 5 (%)', 'nom': '', 'reg': 'Région'})
-                    f.update_traces(texttemplate='%{text:.0f} %', textposition='outside', cliponaxis=False); f.update_xaxes(range=[0, 118])
-                    st.plotly_chart(style(f, 420), width='stretch'); cdesc('Part de 5 000 pondérations aléatoires où la préfecture est dans le top 5.')
+                    def _fig():
+                        f = px.bar(robust, x='top5_pct', y='nom', orientation='h', color='reg', color_discrete_map=CM, text='top5_pct', labels={'top5_pct': 'Présente dans le top 5 (%)', 'nom': '', 'reg': 'Région'})
+                        f.update_traces(texttemplate='%{text:.0f} %', textposition='outside', cliponaxis=False); f.update_xaxes(range=[0, 118])
+                        return style(f, 420)
+                    st.plotly_chart(cfig(_fig), width='stretch'); cdesc('Part de 5 000 pondérations aléatoires où la préfecture est dans le top 5.')
             with t3:
                 if t3.open:
                     dd = sim[sim.a_creer > 0].sort_values('a_creer', ascending=False).head(20)
                     if dd.empty: st.success('Toutes les préfectures atteignent déjà cet objectif.')
                     else:
-                        f = px.bar(dd, x='a_creer', y='nom', orientation='h', color='reg', color_discrete_map=CM, labels={'a_creer': 'Agences à créer', 'nom': '', 'reg': 'Région'})
-                        f.update_yaxes(autorange='reversed'); st.plotly_chart(style(f, max(380, len(dd) * 22)), width='stretch')
+                        def _fig():
+                            f = px.bar(dd, x='a_creer', y='nom', orientation='h', color='reg', color_discrete_map=CM, labels={'a_creer': 'Agences à créer', 'nom': '', 'reg': 'Région'})
+                            f.update_yaxes(autorange='reversed')
+                            return style(f, max(380, len(dd) * 22))
+                        st.plotly_chart(cfig(_fig), width='stretch')
             with t4:
                 if t4.open:
                     ze = Pf[Pf[elec_col] < 10]; za = Pf[Pf.ag_total == 0]; cm = int(Pf.communes.sum() - Pf.communes_couvertes.sum())
@@ -844,17 +1070,22 @@ elif nav == PAGES[8]:
                 if t1.open:
                     cats = ['Accès électricité', 'Agences / hab.', 'Couverture communes', 'Population']; pct = lambda s, val: (s <= val).mean() * 100
                     vals = [pct(Pf[elec_col], r[elec_col]) if pd.notna(r[elec_col]) else np.nan, pct(Pf.ag_pour_100k, r.ag_pour_100k), pct(Pf.couverture_communes_pct, r.couverture_communes_pct), pct(Pf.pop2022, r.pop2022)]
-                    f = go.Figure([go.Scatterpolar(r=vals + [vals[0]], theta=cats + [cats[0]], fill='toself', name=name, line=dict(color=TEAL)),
-                                   go.Scatterpolar(r=[50] * 5, theta=cats + [cats[0]], name='Médiane', line=dict(color='#6F86A8', dash='dash'))])
-                    f.update_layout(polar=dict(radialaxis=dict(range=[0, 100], gridcolor='#DEE2E6'), angularaxis=dict(gridcolor='#DEE2E6'), bgcolor='#FFFFFF', domain=dict(y=[0, .9])), legend=dict(y=1.02, yanchor='bottom', x=.5, xanchor='center'))
-                    st.plotly_chart(style(f, 420), width='stretch'); cdesc('Percentile parmi les préfectures du périmètre (50 = médiane).')
+                    def _fig():
+                        f = go.Figure([go.Scatterpolar(r=vals + [vals[0]], theta=cats + [cats[0]], fill='toself', name=name, line=dict(color=TEAL)),
+                                       go.Scatterpolar(r=[50] * 5, theta=cats + [cats[0]], name='Médiane', line=dict(color='#6F86A8', dash='dash'))])
+                        f.update_layout(polar=dict(radialaxis=dict(range=[0, 100], gridcolor='#DEE2E6'), angularaxis=dict(gridcolor='#DEE2E6'), bgcolor='rgba(0,0,0,0)', domain=dict(x=[.14, .86], y=[0, .9])), legend=dict(y=1.02, yanchor='bottom', x=.5, xanchor='center'))
+                        return style(f, 420)
+                    st.plotly_chart(cfig(_fig), width='stretch'); cdesc('Percentile parmi les préfectures du périmètre (50 = médiane).')
             with t2:
                 if t2.open:
                     xs = list(range(2018, elec_year + 1)); y = [f'elec_{year}' for year in xs]
-                    f = go.Figure([go.Scatter(x=xs, y=r[y].values.astype(float), name=name, line=dict(color=TEAL, width=3), mode='lines+markers'),
-                                   go.Scatter(x=xs, y=reg_df[y].mean().values, name='Moyenne régionale', line=dict(color=GO, dash='dash')),
-                                   go.Scatter(x=xs, y=[NAT['elec'][str(year)] for year in xs], name='National', line=dict(color='#6F86A8', dash='dot'))])
-                    f.update_xaxes(dtick=1); st.plotly_chart(style(f, 420), width='stretch')
+                    def _fig():
+                        f = go.Figure([go.Scatter(x=xs, y=r[y].values.astype(float), name=name, line=dict(color=TEAL, width=3), mode='lines+markers'),
+                                       go.Scatter(x=xs, y=reg_df[y].mean().values, name='Moyenne régionale', line=dict(color=GO, dash='dash')),
+                                       go.Scatter(x=xs, y=[NAT['elec'][str(year)] for year in xs], name='National', line=dict(color='#6F86A8', dash='dot'))])
+                        f.update_xaxes(dtick=1)
+                        return style(f, 420)
+                    st.plotly_chart(cfig(_fig), width='stretch')
             with t3:
                 if t3.open:
                     ga = Af[Af.nom_pref == name][['etab_nom', 'operateur', 'commune_nom_bdd', 'statut']].rename(columns={'etab_nom': 'Agence', 'operateur': 'Opérateur', 'commune_nom_bdd': 'Commune', 'statut': 'Statut'})
@@ -868,16 +1099,18 @@ elif nav == PAGES[8]:
             pts = np.array([pt for poly in (geom['coordinates'] if geom['type'] == 'MultiPolygon' else [geom['coordinates']]) for pt in poly[0]])
             span = max(np.ptp(pts[:, 0]), np.ptp(pts[:, 1]))
             one = Pf[Pf.prefecture == r.prefecture].assign(sel=1)
-            fig = px.choropleth_map(one, geojson=GEO, locations='prefecture', featureidkey='properties.prefecture', color='sel', hover_name='nom',
-                                    hover_data={'sel': False, 'pop2022': ':,.0f'}, color_continuous_scale=['#FACC15', '#FACC15'],
-                                    center={'lat': float(pts[:, 1].mean()), 'lon': float(pts[:, 0].mean())}, zoom=float(np.clip(8.9 - np.log2(max(span, .05) / .35), 6.5, 10)))
-            fig.update_traces(marker_opacity=.28, marker_line_color='#FACC15', marker_line_width=3); fig.update_coloraxes(showscale=False)
-            ga2 = Af[Af.nom_pref == name].dropna(subset=['lat', 'lon'])
-            for op, colr in (('TdE', '#38BDF8'), ('CEET', '#FBBF24')):
-                g = ga2[ga2.operateur == op]
-                if len(g): fig.add_trace(go.Scattermap(lat=g.lat, lon=g.lon, mode='markers', marker=dict(size=12, color=colr), name=op, text=g.etab_nom, hoverinfo='text'))
-            basemap(style(fig, 520), fond); fig.update_layout(margin=dict(l=0, r=0, t=0, b=0), legend=dict(orientation='h', y=.99, yanchor='top', x=.01, bgcolor='rgba(255,255,255,.9)', title=dict(text='')))
-            st.plotly_chart(fig, width='stretch', key='m8_map')
+            def _fig():
+                fig = px.choropleth_map(one, geojson=GEO, locations='prefecture', featureidkey='properties.prefecture', color='sel', hover_name='nom',
+                                        hover_data={'sel': False, 'pop2022': ':,.0f'}, color_continuous_scale=['#FACC15', '#FACC15'],
+                                        center={'lat': float(pts[:, 1].mean()), 'lon': float(pts[:, 0].mean())}, zoom=float(np.clip(8.9 - np.log2(max(span, .05) / .35), 6.5, 10)))
+                fig.update_traces(marker_opacity=.28, marker_line_color='#FACC15', marker_line_width=3); fig.update_coloraxes(showscale=False)
+                ga2 = Af[Af.nom_pref == name].dropna(subset=['lat', 'lon'])
+                for op, colr in (('TdE', '#38BDF8'), ('CEET', '#FBBF24')):
+                    g = ga2[ga2.operateur == op]
+                    if len(g): fig.add_trace(go.Scattermap(lat=g.lat, lon=g.lon, mode='markers', marker=dict(size=12, color=colr), name=op, text=g.etab_nom, hoverinfo='text'))
+                basemap(style(fig, 520), fond); fig.update_layout(margin=dict(l=0, r=0, t=0, b=0), legend=dict(orientation='h', y=.99, yanchor='top', x=.01, bgcolor='rgba(255,255,255,.9)', title=dict(text='')))
+                return fig
+            st.plotly_chart(cfig(_fig), width='stretch', key='m8_map', config=MAPCFG)
     current_weights = (st.session_state.get('w_e', 40), st.session_state.get('w_a', 30), st.session_state.get('w_c', 30))
     rank = pd.Series(calculate_need_index(Pf, elec_col, current_weights), index=Pf.index).rank(ascending=False, method='min').loc[r.name]
     rank_text = f"rang {int(rank)} dans les préfectures sélectionnées" if pd.notna(rank) else "rang non calculable (taux électrique indisponible)"
@@ -935,4 +1168,6 @@ else:
                          columns=['Jeu de données', 'Problème repéré', 'Traitement'])
         htable(q)
 
+if FIRST_RUN:
+    splash_done(time.perf_counter() - _T0)
 footer()

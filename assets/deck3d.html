@@ -67,6 +67,25 @@
   body.hero #loading { color: #FFFFFF; }
   .spin { width: 38px; height: 38px; border: 3px solid rgba(255, 255, 255, .2); border-top-color: #34D399; border-radius: 50%; animation: s 1s linear infinite; }
   @keyframes s { to { transform: rotate(360deg); } }
+  /* téléphone : panneaux compacts qui ne se chevauchent pas */
+  @media (max-width: 560px) {
+    #modes { left: 8px; right: 8px; top: 8px; padding: 8px 10px; max-width: none; }
+    #modes .sub { display: none; }
+    .chip { padding: 4px 9px; font-size: 11px; }
+    #fonds { top: auto; right: 8px; bottom: 76px; padding: 5px; gap: 4px; }
+    #fonds .chip { padding: 3px 7px; }
+    #live { display: none; }
+    #legend { left: 8px; right: auto; bottom: 116px; width: 150px; padding: 7px 9px; font-size: 10.5px; }
+    #legend .hint, #legend .dots { display: none; }
+    #timeline { left: 8px; right: 8px; bottom: 8px; min-width: 0; padding: 8px 10px; gap: 8px; }
+    #play { width: 34px; height: 34px; font-size: 13px; }
+    .ybig { font-size: 22px; min-width: 52px; }
+    .tick { font-size: 10px; }
+    #badge { bottom: 6px; padding: 5px 10px; gap: 7px; font-size: 10.5px; max-width: calc(100% - 16px); }
+    #badge .y { font-size: 15px; }
+    #badge .bar { width: 46px; }
+    .tt { min-width: 190px; font-size: 11px; }
+  }
 </style>
 </head>
 <body>
@@ -169,7 +188,9 @@ const S = {
   mode: 'elec', year: HERO ? 2018 : D.year, clock: HERO ? 2018 : D.year, playing: HERO,
   rotate: HERO, fond: HERO ? null : 'sat', grow: 0, hold: 0, lastTouch: -1e9
 };
-const Z1 = HERO ? D.zoomHero : D.zoom;
+// téléphone : cadre étroit et haut → on rapproche un peu ; au doigt, le glissé vertical fait défiler la page
+const NARROW = innerWidth < 560, TOUCH = NARROW || matchMedia('(pointer: coarse)').matches;
+const Z1 = (HERO ? D.zoomHero : D.zoom) + (NARROW ? (HERO ? 0.15 : 0.4) : 0);
 const CEN = HERO || !D.center ? [0.98, 8.55] : D.center;
 let vs = { longitude: CEN[0], latitude: CEN[1] + (HERO ? 0.25 : -0.3), zoom: Z1 - 0.9, pitch: 0, bearing: 0, minZoom: 5, maxZoom: 12 };
 const INTRO = 2600; let t0 = null, last = null;
@@ -317,7 +338,7 @@ function boot() {
       if (interactionState && (interactionState.isDragging || interactionState.isZooming || interactionState.isPanning || interactionState.isRotating)) S.lastTouch = performance.now();
       deckgl.setProps({ viewState: vs });
     },
-    getTooltip: tooltip, layers: []
+    getTooltip: tooltip, layers: [], touchAction: TOUCH ? 'pan-y' : 'none'
   });
   document.getElementById('loading').remove();
   if (HERO) document.getElementById('badge').classList.remove('hide');
