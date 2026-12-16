@@ -727,12 +727,16 @@ elif nav == PAGES[4]:
             t0, t1, t2, t3 = st.tabs(['Animation 2018 → 2021', 'Classement', 'Progression 2018–2021', 'Inégalités'], key='tabs_3', on_change='rerun')
             with t0:
                 if t0.open:
-                    ea = Pf.melt(id_vars=['nom', 'reg', 'pop2022'], value_vars=[f'elec_{y}' for y in range(2018, 2022)], var_name='Année', value_name='Taux').dropna(subset=['Taux'])
+                    ea = Pf.melt(id_vars=['nom', 'reg', 'pop2022'], value_vars=[f'elec_{y}' for y in range(2018, 2022)], var_name='Année', value_name='Taux')
                     ea['Année'] = ea.Année.str[-4:]
+                    # chaque préfecture garde sa ligne à toutes les années : une ligne absente puis ajoutée casse la transition (barre noire)
+                    ea['Taux publié'] = ea.Taux.map(lambda v: 'non publié' if pd.isna(v) else pfmt(v, 1) + ' %')
+                    absents = [f'{r.nom} ({r.Année})' for r in ea[ea.Taux.isna()].itertuples()]
+                    ea['Taux'] = ea.Taux.fillna(.01)  # longueur invisible : avec 0, la barre se déforme en apparaissant
                     order = list(Pf.sort_values('elec_2021', na_position='first').nom)
                     def _fig():
                         fig = px.bar(ea, x='Taux', y='nom', orientation='h', animation_frame='Année', color='Taux', range_x=[0, 100], range_color=[0, 100],
-                                     color_continuous_scale=['#7A1F0E', '#C2410C', '#F59E0B', '#FCD34D', '#FEF9C3'], hover_data={'pop2022': ':,', 'reg': True},
+                                     color_continuous_scale=['#7A1F0E', '#C2410C', '#F59E0B', '#FCD34D', '#FEF9C3'], hover_data={'Taux': False, 'Taux publié': True, 'pop2022': ':,', 'reg': True},
                                      labels={'Taux': 'Accès à l’électricité (%)', 'nom': '', 'pop2022': 'Population', 'reg': 'Région'})
                         fig.update_yaxes(categoryorder='array', categoryarray=order, tickfont=dict(size=9))
                         fig.update_xaxes(side='top', title_standoff=6)  # axe en haut : le curseur des années garde le bas pour lui
@@ -744,7 +748,8 @@ elif nav == PAGES[4]:
                                               sliders=[dict(fig.layout.sliders[0].to_plotly_json(), currentvalue=dict(prefix='Année : ', font=dict(size=14, color='#005566')), pad=dict(t=40))])
                         return fig
                     st.plotly_chart(cfig(_fig), width='stretch', key='el_anim')
-                    cdesc('Appuyez sur ▶ : chaque barre progresse de 2018 à 2021. Préfectures triées selon le taux 2021.')
+                    cdesc('Appuyez sur ▶ : chaque barre progresse de 2018 à 2021. Préfectures triées selon le taux 2021.'
+                          + (f" Taux non publié, barre laissée vide : {', '.join(absents)}." if absents else ''))
             with t1:
                 if t1.open:
                     a, b = st.columns(2)
@@ -924,13 +929,12 @@ elif nav == PAGES[6]:
                     st.plotly_chart(cfig(_fig), width='stretch')
             with t3:
                 if t3.open:
-                    cni = I.dropna(subset=[CNI])
-
                     def _fig():
-                        f = px.line(cni, x='Date', y=CNI, markers=True, color_discrete_sequence=[RD], labels={CNI: 'CNI produites', 'Date': ''})
+                        f = px.line(I, x='Date', y=CNI, markers=True, color_discrete_sequence=[RD], labels={CNI: 'CNI produites', 'Date': ''})
+                        f.update_traces(connectgaps=False)  # 2021 non publiée : la courbe s'interrompt au lieu de relier 2020 à 2022
                         f.update_xaxes(dtick=1)
                         return style(f, 420, False)
-                    st.plotly_chart(cfig(_fig), width='stretch'); cdesc('CNI et cartes professionnelles non publiées pour 2021.')
+                    st.plotly_chart(cfig(_fig), width='stretch'); cdesc('CNI et cartes professionnelles non publiées pour 2021 : la courbe s’interrompt.')
     with m:
         with st.container(key='card_m6'):
             ctitle('Repère territorial modélisé')
